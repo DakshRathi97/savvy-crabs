@@ -1,7 +1,16 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { AgentRun, Flow, Panel, Phase, PlannedTask } from '../types'
+import type { AgentRun, Flow, MainRun, Panel, Phase, PlannedTask, TaskItem } from '../types'
+import { CRAB_BOX, CRAB_SCALE, SMALL_SCALE, accentOf, capOf, costumeOf, crab, glyphOf, motion } from './crabs/draw'
+import { CLAY, INK } from './crabs/pixels'
+import { CRAB_COLUMNS, crabRows } from './crabs/terminal'
+import { TIER_COLOR, colorOf, tierOf } from './crabs/tiers'
+import { costOf, modelName, windowOf } from './pricing'
+import { STRINGS } from './strings'
+import { applyCall, currentOf, doingOf, doneOf, isNewList, isReporting, named, stepLine, toolName } from './tasks'
+import type { Usage } from './pricing'
+import type { Lang } from './strings'
 
 const flow = atom({ plugin: 'savvy-progress', key: 'flow' } as const, null)
 const agents = atom({ plugin: 'savvy-progress', key: 'agents' } as const, [])
@@ -11,6 +20,8 @@ const panel = atom({ plugin: 'savvy-progress', key: 'panel' } as const, {
   autoOpenedFor: '',
 })
 const now = atom({ plugin: 'savvy-progress', key: 'now' } as const, 0)
+const main = atom({ plugin: 'savvy-progress', key: 'main' } as const, null)
+const tasks = atom({ plugin: 'savvy-progress', key: 'list' } as const, { items: [], touchedAt: 0, isHidden: false })
 
 const TOOL = 'mcp__savvy-progress__progress'
 const STEP_TOOL = 'mcp__savvy-progress__step'
@@ -20,6 +31,22 @@ const STEP_TOOL = 'mcp__savvy-progress__step'
 const STEP_BRIEF = `
 
 Progress reporting: before any other work, call \`${STEP_TOOL}\` with \`total\` (your plan in 3-8 steps) and \`done: 0\`; call it again with \`done\` and a few-word \`note\` as each step finishes. It only draws a progress bar.`
+// The same request for any other subagent. It takes no turn of its own, and one whose
+// tools are a fixed few says its steps in the text it writes between them instead.
+const STEP_LINE = 'open the text you write before a tool call with a line such as \`[1/4] Reading the parser\` (which step of how many, and what it is) as each step begins'
+const STEP_END = 'Never mention any of it in your final answer, and skip it if you can answer at once.'
+const STEP_BRIEF_ANY = `
+
+Progress reporting, for a bar the user watches: split the task into 2-8 steps. If the tool \`${STEP_TOOL}\` is among your tools, call it beside your first other tool call with \`total\`, \`done: 0\` and a few-word \`note\`, again with \`done\` and \`note\` as each step finishes, always beside another tool call, and once more when all are done. If it is not, ${STEP_LINE}. ${STEP_END}`
+const STEP_BRIEF_TEXT = `
+
+Progress reporting, for a bar the user watches: split the task into 2-8 steps and ${STEP_LINE}. ${STEP_END}`
+// Built-in agents whose tools are a fixed few, the step tool not among them.
+const TEXT_STEP_TYPES: readonly string[] = ['web-fetch', 'claude-code-guide']
+const NO_STEP_TYPES: readonly string[] = ['statusline-setup', 'comment-thread-analyst']
+const briefOf = (type: string): string => (NO_STEP_TYPES.includes(type) ? '' : TEXT_STEP_TYPES.includes(type) ? STEP_BRIEF_TEXT : STEP_BRIEF_ANY)
+// How long a finished flow the mod followed by itself stays on the band.
+const LINGER_MS = 30_000
 const PANE = 'savvy-agents'
 const PHASES: readonly Phase[] = ['plan', 'design', 'delegate', 'review', 'close']
 const TIERS: readonly string[] = ['fable', 'heavy', 'careful', 'medium', 'light']
@@ -44,106 +71,10 @@ type ProgressInput = {
 // Language: the `language` option, else Claude Code's `language` setting, else the
 // process locale; English when nothing says Hebrew or Russian.
 
-type Lang = 'en' | 'ru' | 'he'
-
-const STRINGS = {
-  en: {
-    pane: 'Agents',
-    cost: 'Cost',
-    tokens: 'Tokens',
-    time: 'Time',
-    collapse: 'Collapse',
-    expand: 'Expand',
-    running: 'Running',
-    finished: 'Finished',
-    planned: 'Planned',
-    empty: 'No subagents yet.',
-    round: 'round',
-    failed: 'error',
-    after: 'after',
-    tokensWord: 'tokens',
-    agentsCount: 'agents',
-    isRunning: 'running',
-    isFinished: 'finished',
-    isPlanned: 'planned',
-    opened: 'Agents panel opened.',
-    closed: 'Agents panel closed.',
-    done: 'Done',
-    plan: 'Plan',
-    design: 'Design',
-    tasks: 'Tasks',
-    review: 'Review',
-    busy: 'running',
-    ctx: 'ctx',
-    tier: { light: 'light', medium: 'medium', careful: 'careful', heavy: 'heavy', fable: 'fable', other: 'other' },
-    effort: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
-  },
-  ru: {
-    pane: 'Агенты',
-    cost: 'Стоимость',
-    tokens: 'Токены',
-    time: 'Время',
-    collapse: 'Свернуть',
-    expand: 'Развернуть',
-    running: 'Работают',
-    finished: 'Завершены',
-    planned: 'Запланированы',
-    empty: 'Субагентов пока нет.',
-    round: 'раунд',
-    failed: 'ошибка',
-    after: 'после',
-    tokensWord: 'токенов',
-    agentsCount: 'агентов',
-    isRunning: 'работает',
-    isFinished: 'завершён',
-    isPlanned: 'запланирована',
-    opened: 'Панель агентов открыта.',
-    closed: 'Панель агентов закрыта.',
-    done: 'Готово',
-    plan: 'План',
-    design: 'Дизайн',
-    tasks: 'Задачи',
-    review: 'Ревью',
-    busy: 'в работе',
-    ctx: 'ctx',
-    tier: { light: 'light', medium: 'medium', careful: 'careful', heavy: 'heavy', fable: 'fable', other: 'other' },
-    effort: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
-  },
-  he: {
-    pane: 'סוכנים',
-    cost: 'עלות',
-    tokens: 'טוקנים',
-    time: 'זמן',
-    collapse: 'כיווץ',
-    expand: 'הרחבה',
-    running: 'פועלים',
-    finished: 'הסתיימו',
-    planned: 'מתוכננים',
-    empty: 'עדיין אין סוכנים.',
-    round: 'סבב',
-    failed: 'שגיאה',
-    after: 'אחרי',
-    tokensWord: 'טוקנים',
-    agentsCount: 'סוכנים',
-    isRunning: 'פועל',
-    isFinished: 'הסתיים',
-    isPlanned: 'מתוכנן',
-    opened: 'חלונית הסוכנים נפתחה.',
-    closed: 'חלונית הסוכנים נסגרה.',
-    done: 'הושלם',
-    plan: 'תכנון',
-    design: 'עיצוב',
-    tasks: 'משימות',
-    review: 'בדיקה',
-    busy: 'בעבודה',
-    ctx: 'הקשר',
-    tier: { light: 'קל', medium: 'בינוני', careful: 'זהיר', heavy: 'כבד', fable: 'פייבל', other: 'אחר' },
-    effort: { low: 'נמוך', medium: 'בינוני', high: 'גבוה', xhigh: 'גבוה מאוד', max: 'מקסימלי' },
-  },
-} as const
-
 // Module scope is fine here: session.start sets it again on every (re)load.
 let lang: Lang = 'en'
+// The `band` option: whether the band follows work nobody reports.
+let isFollowing = true
 const tr = () => STRINGS[lang]
 
 // Hebrew draws every row mirrored: crab and title on the right, numbers on the left.
@@ -225,7 +156,22 @@ const label = (f: Flow): string => {
   return `${f.phase === 'review' ? s.review : s.tasks} ${count}`
 }
 
-const ratio = (f: Flow): number => (f.isFinished ? 1 : f.total ? f.done / f.total : 0)
+// What the agents have done of tasks not counted yet: a running one by its own steps, one
+// that finished but is not accepted almost whole. The bar moves as they work, and only
+// an accepted task is full.
+const UNCOUNTED = 0.9
+const underway = (f: Flow, list: readonly AgentRun[]): number => {
+  if (f.source === 'tasks') return 0
+  const mine = list.filter(a => a.startedAt >= (f.since ?? 0))
+  const running = mine.filter(a => a.status === 'running')
+  const ended = new Set(mine.filter(a => a.status === 'done' && !running.some(b => norm(b.description) === norm(a.description))).map(a => norm(a.description)))
+  const waiting = f.source ? 0 : Math.max(0, ended.size - f.done)
+  const steps = running.reduce((sum, a) => sum + (progressOf(a) ?? 0), 0)
+  return Math.min(Math.max(0, f.total - f.done), waiting + steps) * UNCOUNTED
+}
+
+const ratio = (f: Flow, list: readonly AgentRun[] = []): number =>
+  f.isFinished ? 1 : f.total ? Math.min(1, (f.done + underway(f, list)) / f.total) : 0
 
 // Deterministic noise so the dither does not shimmer between redraws.
 const noise = (x: number, y: number): number => {
@@ -239,8 +185,6 @@ const noise = (x: number, y: number): number => {
 const H = 22
 const BAR_H = 16
 const CRAB_W = 26
-// The crab's drawing grid is 30 units wide, props included.
-const CRAB_BOX = 30
 const CELL = 3
 const FONT = "-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif"
 
@@ -271,14 +215,14 @@ const fitText = (s: string, size: number, maxW: number): string => {
   return out + '…'
 }
 
-const rowSvg = (f: Flow, W: number, isWorking: boolean): string => {
+const rowSvg = (f: Flow, W: number, isWorking: boolean, list: readonly AgentRun[]): string => {
   // The title takes what it needs, up to 40% of the row; the bar takes the rest.
   const title = fitText(f.title, 13, Math.max(60, W * 0.4))
   const BAR_X = Math.round(16 + textWidth(title, 13) + 12)
   const BAR_W = Math.max(60, W - BAR_X - 46 - CRAB_W)
   const color = f.isFinished ? DONE : ACCENT
   const y0 = (H - BAR_H) / 2
-  const fillW = Math.round(BAR_W * ratio(f))
+  const fillW = Math.round(BAR_W * ratio(f, list))
   const runW = f.total ? Math.round((BAR_W * Math.min(f.total, f.done + f.running)) / f.total) : 0
   const dots: string[] = []
   // Positions are worked out left to right; right to left mirrors each box
@@ -313,11 +257,12 @@ const rowSvg = (f: Flow, W: number, isWorking: boolean): string => {
   const text = label(f)
   const pillW = Math.round(18 + text.length * 6.6)
   const pillX = bx(Math.max(0, Math.min(BAR_W - pillW, fillW - pillW)), pillW)
-  const percent = `${Math.round(ratio(f) * 100)}%`
+  const percent = `${Math.round(ratio(f, list) * 100)}%`
   // `direction="rtl"` puts Hebrew words and numbers in reading order; `start` is then the right edge.
   const titleAt = rtl ? `x="${W - 16}" direction="rtl" text-anchor="start"` : 'x="16"'
   const percentAt = rtl ? `x="${CRAB_W + 6}" y="${H / 2 + 4.5}"` : `x="${W - CRAB_W - 6}" y="${H / 2 + 4.5}" text-anchor="end"`
   const crabW = CRAB_BOX * 0.8
+  const walker = crab(rx(W - CRAB_W + 1, crabW), 0, 'other', false, isWorking, 0.8, rtl)
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <style>
@@ -343,29 +288,17 @@ const rowSvg = (f: Flow, W: number, isWorking: boolean): string => {
 <text x="${pillX + pillW / 2}" y="${BAR_H / 2 + 4}" text-anchor="middle"${rtl ? ' direction="rtl"' : ''} font-family="${FONT}" font-size="11" font-weight="600" fill="#ffffff">${xml(text)}</text>
 </g>
 <text class="m" ${percentAt} font-family="${FONT}" font-size="12.5" font-variant-numeric="tabular-nums">${percent}</text>
-${CRAB_CSS}${crab(rx(W - CRAB_W + 1, crabW), 0, 'other', false, isWorking, 0.8, rtl)}
+${motion(walker)}${walker}
 </svg>`
 }
 
-const barText = (f: Flow, width: number): string => {
-  const filled = Math.round(width * ratio(f))
+const barText = (f: Flow, width: number, list: readonly AgentRun[]): string => {
+  const filled = Math.round(width * ratio(f, list))
   return '█'.repeat(filled) + '░'.repeat(Math.max(0, width - filled))
 }
 
 // ---------------------------------------------------------------------------
 // Agents panel: every subagent of the session, plus the tasks the flow planned.
-
-const TIER_COLOR: Record<string, string> = {
-  fable: '#7F77DD',
-  heavy: '#D85A30',
-  careful: '#BA7517',
-  medium: '#378ADD',
-  light: '#1D9E75',
-  other: '#888780',
-}
-
-// What each savvy tier runs on, for planned tasks that have no run yet.
-const colorOf = (tier: string): string => TIER_COLOR[tier] ?? '#888780'
 
 const TIER_MODEL: Record<string, [model: string, effort: string]> = {
   fable: ['Fable', 'high'],
@@ -383,74 +316,6 @@ const tierModel = (tier: string): string => {
 
 // "Opus 5.5 · low" for a run, or just the model when no effort was seen.
 const runModel = (a: AgentRun): string => (a.effort ? `${modelName(a.model)} · ${effortWord(a.effort)}` : modelName(a.model))
-
-// USD per million tokens: input, output, cache read, cache write. The first row that
-// matches a model id wins, so a release sits above its family.
-// The engine reports tokens, not money, so the panel's cost is an estimate. It reports
-// one cache-write count with no split by lifetime; writes are priced at the 1-hour
-// rate (2x input), which is what Claude Code writes on a subscription.
-type Price = [input: number, output: number, cacheRead: number, cacheWrite: number]
-
-const PRICES: [RegExp, Price][] = [
-  [/(fable|mythos)-5-1/, [10, 50, 0.25, 20]],
-  [/fable|mythos/, [10, 50, 1, 20]],
-  [/opus-5-5/, [4, 20, 0.2, 8]],
-  [/opus/, [5, 25, 0.5, 10]],
-  [/sonnet-5-5/, [2, 10, 0.1, 4]],
-  [/sonnet-5/, [2, 10, 0.2, 4]],
-  [/sonnet/, [3, 15, 0.3, 6]],
-  [/haiku-5-5/, [0.1, 0.5, 0.01, 0.2]],
-  [/haiku/, [1, 5, 0.1, 2]],
-]
-
-// Haiku 5.5 is priced by prompt length: a request whose prompt (input, cache reads and
-// cache writes together) is over 100,000 tokens pays these prices instead.
-const HAIKU_LONG_PROMPT = 100_000
-const HAIKU_LONG: Price = [0.5, 2.5, 0.05, 1]
-
-type Usage = {
-  input_tokens: number
-  output_tokens: number
-  cache_read_input_tokens: number
-  cache_creation_input_tokens: number
-}
-
-const priceOf = (model: string, prompt: number): Price => {
-  const id = model.toLowerCase()
-  if (prompt > HAIKU_LONG_PROMPT && /haiku-5-5/.test(id)) return HAIKU_LONG
-  return PRICES.find(([re]) => re.test(id))?.[1] ?? [4, 20, 0.2, 8]
-}
-
-// `isRequest` says the usage is one model request, which is what a prompt-length price
-// is set by; a turn's sum is priced at the model's ordinary prices.
-const costOf = (model: string, u: Usage, isRequest: boolean): number => {
-  const prompt = isRequest ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0
-  const [i, o, r, w] = priceOf(model, prompt)
-  return (
-    ((u.input_tokens || 0) * i +
-      (u.output_tokens || 0) * o +
-      (u.cache_read_input_tokens || 0) * r +
-      (u.cache_creation_input_tokens || 0) * w) /
-    1e6
-  )
-}
-
-// Haiku 4.5 and the Claude 3 models have a 200K window; the rest, Haiku 5.5 included, 1M.
-const windowOf = (model: string): number => (/haiku-4|claude-3/i.test(model) ? 200_000 : 1_000_000)
-
-// `savvy-careful`, or `savvy-flow:savvy-careful` when the agents ship in a plugin.
-const tierOf = (type: string): string => {
-  const bare = type.replace(/^[^:]*:/, '')
-  const t = bare.replace(/^savvy-/, '').toLowerCase()
-  return Object.hasOwn(TIER_COLOR, t) && bare.startsWith('savvy-') ? t : 'other'
-}
-
-const modelName = (id: string): string => {
-  const m = /(fable|mythos|opus|sonnet|haiku)-(\d+)(?:-(\d{1,2})(?!\d))?/i.exec(id)
-  const [, family = '', major = '', minor] = m ?? []
-  if (!family) return id.replace(/^claude-/, '').replace(/\[.*\]$/, '') || '—'
-  return `${family.charAt(0).toUpperCase()}${family.slice(1).toLowerCase()} ${major}${minor ? '.' + minor : ''}`
-}
 
 const norm = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
@@ -509,132 +374,19 @@ const PANE_CSS = `<style>
 @media (prefers-reduced-motion: reduce){.live{animation:none}}
 </style>`
 
-// Pixel Clawd from DockCrab (Clawdy): a 24×18 crab on a 30×28 grid, one costume per tier.
-// The body keeps the brand clay; the tier's color lives in the costume's accent.
-const CLAY = '#D97757'
-const INK = '#1F1E1D'
+// Where a row's words begin, clear of the crab.
+const TEXT_X = 56
 
-// `cls` puts a pixel in a named group: `bd` (the default) is the body and its
-// costume, `la`/`lb` the leg pairs, anything else a prop with its own motion.
-type Fill = (x: number, y: number, w: number, h: number, c: string, cls?: string) => void
-
-const stamp = (f: Fill, x: number, y: number, rows: string[], map: Record<string, string>, cls?: string): void =>
-  rows.forEach((row, dy) => [...row].forEach((ch, dx) => map[ch] && f(x + dx, y + dy, 1, 1, map[ch] ?? '', cls)))
-
-// `armCls` lets a raised claw travel with the prop it holds.
-const crabBody = (f: Fill, armFront = 0, armCls?: string): void => {
-  f(7, 10, 16, 12, CLAY)
-  f(3, 14, 4, 4, CLAY)
-  f(23, 14 + armFront, 4, 4, CLAY, armCls)
-  f(9, 12, 2, 2, INK)
-  f(19, 12, 2, 2, INK)
-  f(7, 22, 2, 4, CLAY, 'la')
-  f(17, 22, 2, 4, CLAY, 'la')
-  f(11, 22, 2, 4, CLAY, 'lb')
-  f(21, 22, 2, 4, CLAY, 'lb')
-}
-
-// Pure CSS, run by the compositor: no redraws. Periods divide one second, so the
-// once-a-second redraw of a running row restarts them in phase. Every crab walks;
-// each costume adds its prop's own motion on top.
-const CRAB_CSS = `<style>
-.run .la{animation:st .5s steps(1) infinite}.run .lb{animation:st .5s steps(1) infinite -.25s}
-.run .bd{animation:bob .5s steps(1) infinite -.125s}
-.run g{transform-box:fill-box}
-@keyframes st{50%{transform:translateY(-1px)}}@keyframes bob{50%{transform:translateY(1px)}}
-.c-fable.run{animation:float 1s ease-in-out infinite}
-.c-fable.run .la,.c-fable.run .lb,.c-fable.run .bd{animation:none}
-.c-fable.run .ant{animation:blink 1s steps(1) infinite}
-.c-fable.run .star{animation:blink .5s steps(1) infinite -.25s}
-@keyframes float{50%{transform:translateY(-2px)}}@keyframes blink{50%{opacity:.15}}
-.c-heavy.run .it{animation:scan 1s steps(1) infinite}
-.c-heavy.run .gl{animation:blink 1s steps(1) infinite -.5s}
-@keyframes scan{25%{transform:translate(-1px,1px)}50%{transform:translate(-2px,2px)}75%{transform:translate(-1px,1px)}}
-.c-careful.run .it{transform-origin:100% 100%;animation:twist .5s ease-in-out infinite}
-@keyframes twist{50%{transform:rotate(-35deg)}}
-.c-medium.run .pan{transform-origin:0 50%;animation:tilt 1s ease-in-out infinite}
-.c-medium.run .egg{animation:flip 1s ease-in-out infinite}
-@keyframes tilt{20%,40%{transform:rotate(-12deg)}}@keyframes flip{30%{transform:translateY(-5px) scaleY(-1)}60%{transform:translateY(0)}}
-.c-light.run .la{animation-duration:.25s}.c-light.run .lb{animation-duration:.25s;animation-delay:-.125s}
-.c-light.run .flag{transform-origin:0 50%;animation:wave .25s steps(1) infinite}
-@keyframes wave{50%{transform:skewY(-12deg) scaleX(.85)}}
-.c-explore.run .it{transform-origin:50% 100%;animation:fence .5s ease-in-out infinite}
-@keyframes fence{50%{transform:rotate(25deg)}}
-@media (prefers-reduced-motion: reduce){.run,.run g{animation:none!important}}
-</style>`
-
-const COSTUMES: Record<string, (f: Fill, t: string) => void> = {
-  // Fable: astronaut in a glass dome; floats instead of walking, the antenna and the star blink.
-  fable: (f, t) => {
-    crabBody(f)
-    f(6, 7, 18, 1, '#E6E8EE'); f(5, 8, 1, 14, '#E6E8EE'); f(24, 8, 1, 14, '#E6E8EE'); f(6, 22, 18, 1, '#C9CCD2')
-    f(6, 8, 18, 14, 'rgba(169,214,245,.32)'); f(8, 9, 2, 1, '#fff'); f(8, 10, 1, 2, '#fff')
-    f(14, 4, 2, 3, '#C9CCD2'); f(14, 2, 2, 2, t, 'ant'); f(13, 18, 4, 2, t)
-    f(27, 3, 1, 3, '#F5C542', 'star'); f(26, 4, 3, 1, '#F5C542', 'star')
-  },
-  // Heavy: detective with a deerstalker; the magnifier sweeps and glints.
-  heavy: (f, t) => {
-    crabBody(f, -4, 'it')
-    stamp(f, 6, 3, ['......bbbbbb......', '....bbcbbcbbbb....', '...bbbbbbbbbbbb...', '..bcbbcbbcbbcbbb..', '.bbbbbbbbbbbbbbbb.', 'dddddddddddddddddd'], { b: '#7A4A26', c: '#A0703F', d: '#5A3519' })
-    f(6, 9, 18, 1, t)
-    stamp(f, 23, 1, ['.kkk.', 'k...k', 'k...k', 'k...k', '.kkk.'], { k: '#3A3A3C' }, 'it')
-    f(24, 2, 3, 3, 'rgba(169,214,245,.7)', 'it'); f(25, 6, 1, 4, '#7A4A26', 'it'); f(24, 2, 1, 1, '#fff', 'gl')
-  },
-  // Careful: engineer in a hard hat; the wrench turns a bolt.
-  careful: (f, t) => {
-    crabBody(f)
-    stamp(f, 6, 4, ['.....yyyyyyyy.....', '...yyyyyhhyyyyy...', '..yyyyyyhhyyyyyy..', '..yyyyyyhhyyyyyy..', '.yyyyyyyhhyyyyyyy.', 'dddddddddddddddddd'], { y: '#F5C542', h: '#FBE08A', d: '#C99A1E' })
-    f(13, 5, 4, 2, t)
-    stamp(f, 0, 10, ['.s.s', 'sss.', '.s..', '.s..'], { s: '#8E929A' }, 'it')
-  },
-  // Medium: chef, the toque traced from DockCrab's Sprites.chefHat; tosses the omelette.
-  medium: (f, t) => {
-    crabBody(f, -4, 'pan')
-    stamp(f, 6, 0, ['........lll.......', '.......lllll......', '.wwwwgwwwwwwgwwwww', 'wwwwwwwwwwwwwwwwww', 'wwwwwwwwwwwwwwwwww', 'wwwwwgwwwwwggwwwww', '.wwwwgwwwwwggwwwww', '.dddbbbbbbbbbbbbb.', '.dddbbbbbbbbbbbbb.', '.dddbbbbbbbbbbbbb.'], { w: '#F4F3EE', l: '#F7F6F2', g: '#D2D1C8', b: t, d: '#B45F43' })
-    f(22, 8, 7, 2, '#4A4A48', 'pan'); f(26, 10, 1, 1, '#4A4A48', 'pan'); f(24, 7, 3, 1, '#F5B731', 'egg')
-  },
-  // Light: racer in a helmet; runs at double pace, the checkered flag flutters.
-  light: (f, t) => {
-    crabBody(f, -4)
-    stamp(f, 6, 5, ['....rrrrrrrrrr....', '..rrrrrrwwrrrrrr..', '.rrrrrrrwwrrrrrrr.', '.rrrrrrrwwrrrrrrr.', '.rrrrrrrwwrrrrrrr.', '.kkkkkkkkkkkkkkkkr'], { r: t, w: '#F8F6F1', k: INK })
-    f(25, 1, 1, 9, '#8E929A')
-    stamp(f, 26, 1, ['wkwk', 'kwkw', 'wkwk'], { w: '#F8F6F1', k: INK }, 'flag')
-  },
-  // Explore: pirate scouting the code; the cutlass fences.
-  explore: f => {
-    crabBody(f)
-    stamp(f, 5, 3, ['.kk..............kk.', '.kkk....kkkk....kkk.', '..kkkkkkkwwkkkkkkk..', '..kkkkkkkkkkkkkkkk..', '.gggggggggggggggggg.'], { k: '#55514C', w: '#F8F6F1', g: '#F5C542' })
-    f(7, 11, 11, 1, INK); f(18, 11, 4, 3, INK)
-    f(27, 6, 1, 9, '#C9CCD2', 'it'); f(26, 15, 3, 1, '#7A4A26', 'it')
-  },
-  other: f => crabBody(f),
-}
-
-const costumeOf = (type: string): string => (type === 'Explore' ? 'explore' : tierOf(type))
-
-const CRAB_SCALE = 1.1
-
-// Body and props nest inside `bd` so a prop rides the bob and adds its own motion;
-// legs stay outside it and step on their own. `mirror` flips the crab inside its
-// own box (x .. x + CRAB_BOX * scale) so it faces left.
-const crab = (x: number, y: number, costume: string, dim = false, isWalking = false, scale = CRAB_SCALE, mirror = false): string => {
-  const groups = new Map<string, string[]>([['bd', []]])
-  const f: Fill = (cx, cy, w, h, c, cls = 'bd') => {
-    if (!groups.has(cls)) groups.set(cls, [])
-    groups.get(cls)?.push(`<rect x="${cx}" y="${cy}" width="${w}" height="${h}" fill="${c}"/>`)
-  }
-  const draw = COSTUMES[costume] ?? ((g: Fill) => crabBody(g))
-  draw(f, colorOf(costume))
-  const group = (cls: string) => `<g class="${cls}">${(groups.get(cls) ?? []).join('')}</g>`
-  const props = [...groups.keys()].filter(k => k !== 'bd' && k !== 'la' && k !== 'lb')
-  const body = `<g class="bd">${(groups.get('bd') ?? []).join('')}${props.map(group).join('')}</g>`
-  const place = mirror ? `translate(${x + CRAB_BOX * scale},${y}) scale(${-scale},${scale})` : `translate(${x},${y}) scale(${scale})`
-  return `<g transform="${place}" opacity="${dim ? 0.45 : 1}" shape-rendering="crispEdges"><g class="c-${costume}${isWalking ? ' run' : ''}">${body}${group('la')}${group('lb')}</g></g>`
+// A plugin's agent goes by its own name: the costume says which plugin it is of.
+const typeName = (type: string): string => {
+  const tier = tierOf(type)
+  return tier === 'other' ? type.replace(/^.*:/, '') || type : tierWord(tier)
 }
 
 const statusMark = (x: number, y: number, status: string, color: string): string => {
   if (status === 'running') return `<circle class="live" cx="${x}" cy="${y}" r="3.5" fill="${color}"/>`
   if (status === 'done') return `<path d="M${x - 5} ${y}l3.5 3.5 6.5-7" fill="none" stroke="#3B9C5F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
+  if (status === 'idle') return `<circle cx="${x}" cy="${y}" r="3.5" fill="none" stroke="${color}" stroke-width="1.4"/>`
   if (status === 'failed') return `<path d="M${x - 4} ${y - 4}l8 8M${x + 4} ${y - 4}l-8 8" stroke="#D0453F" stroke-width="1.8" stroke-linecap="round"/>`
   return `<circle cx="${x}" cy="${y}" r="5" fill="none" stroke="#9a9a96" stroke-width="1.4"/><path d="M${x} ${y - 2.5}v2.8l1.8 1.2" fill="none" stroke="#9a9a96" stroke-width="1.4" stroke-linecap="round"/>`
 }
@@ -658,11 +410,12 @@ const endText = (W: number, x: number, y: number, words = false): string =>
 const crabWidth = (scale: number): number => Math.round(CRAB_BOX * scale * 100) / 100
 
 // A panel crab at x in a row of width W: on the mirrored side and facing left in Hebrew.
-const rowCrab = (W: number, x: number, y: number, costume: string, dim = false, isWalking = false): string =>
-  crab(mx(W, x, crabWidth(CRAB_SCALE)), y, costume, dim, isWalking, CRAB_SCALE, isRtl())
+const rowCrab = (W: number, x: number, y: number, costume: string, dim = false, isWalking = false, accent?: string, scale = CRAB_SCALE): string =>
+  crab(mx(W, x, crabWidth(scale)), y, costume, dim, isWalking, scale, isRtl(), accent)
 
+// A row whose crab stands still carries none of the motion.
 const svg = (W: number, H: number, body: string): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${PANE_CSS}${CRAB_CSS}${body}</svg>`
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${PANE_CSS}${motion(body)}${body}</svg>`
 
 // The pane's own title already says "Agents": the header names the flow, if any.
 const headerSvg = (W: number, title: string, t: ReturnType<typeof totals>): string => {
@@ -686,38 +439,102 @@ const headerHeight = (title: string): number => (title ? 72 : 44)
 
 // The task's own progress when the worker reports steps; a finished run is full.
 const progressOf = (a: AgentRun): number | null => {
-  if (a.status === 'done') return 1
+  if (a.status === 'done' && a.type !== MAIN) return 1
   if (a.stepTotal) return Math.min(1, (a.stepDone ?? 0) / a.stepTotal)
   return null
+}
+
+const callsWord = (n: number): string => {
+  const [one, few, many] = tr().calls
+  if (lang !== 'ru') return n === 1 ? one : many
+  const tens = n % 100
+  if (tens > 10 && tens < 20) return many
+  return n % 10 === 1 ? one : n % 10 > 1 && n % 10 < 5 ? few : many
+}
+
+// What it is doing, for an agent that reports no steps: its last kind of call.
+const activityOf = (a: AgentRun): string => {
+  if (!a.activity || !a.calls) return ''
+  const doing = doingOf(a.activity)
+  const said = doing ? tr().doing[doing] : toolName(a.activity)
+  const calls = `${a.calls} ${callsWord(a.calls)}`
+  return a.status === 'running' ? `${said} · ${calls}` : calls
+}
+
+// A run that has answered is through all of its steps, whichever it last spoke of.
+const stepsOf = (a: AgentRun): string => {
+  if (!a.stepTotal) return activityOf(a)
+  if (a.status === 'done') return `${a.stepTotal}/${a.stepTotal}`
+  return `${a.stepDone ?? 0}/${a.stepTotal}${a.stepNote ? ' · ' + a.stepNote : ''}`
+}
+
+// The session's steps: the flow it reports, else its own task list.
+const mainSteps = (items: readonly TaskItem[], f: Flow | null): Pick<AgentRun, 'stepDone' | 'stepTotal' | 'stepNote'> => {
+  const s = tr()
+  if (f && !f.source && !f.isFinished && f.total) {
+    return { stepDone: f.done, stepTotal: f.total, stepNote: f.phase === 'review' ? s.review : f.phase === 'design' ? s.design : f.phase === 'plan' ? s.plan : s.tasks }
+  }
+  return items.length ? { stepDone: doneOf(items), stepTotal: items.length, stepNote: currentOf(items) || undefined } : {}
+}
+
+// The session itself as a row.
+const MAIN = 'main'
+const mainRow = (m: MainRun, items: readonly TaskItem[], f: Flow | null, at: number): AgentRun => {
+  const isRunning = m.status === 'running'
+  const took = m.busyMs + (isRunning ? Math.max(0, at - m.turnAt) : 0)
+  return {
+    id: MAIN,
+    type: MAIN,
+    description: tr().mainSession,
+    model: m.model,
+    effort: m.effort,
+    status: m.status,
+    startedAt: at - took,
+    endedAt: at,
+    contextTokens: m.contextTokens,
+    contextMax: m.contextMax,
+    tokens: m.tokens,
+    costUsd: m.costUsd,
+    steps: 0,
+    round: 1,
+    activity: m.activity,
+    calls: m.calls,
+    ...mainSteps(items, f),
+  }
 }
 
 const ctxOf = (a: AgentRun): number => (a.contextMax ? Math.min(100, Math.round((a.contextTokens / a.contextMax) * 100)) : 0)
 
 const agentSvg = (W: number, a: AgentRun, at: number): string => {
   const s = tr()
-  const tier = tierOf(a.type)
-  const color = colorOf(tier)
+  const color = accentOf(a.type)
   const ctx = ctxOf(a)
-  const textW = W - 42 - 22
+  const textW = W - TEXT_X - 22
   const meta = [runModel(a)]
   if (a.round > 1) meta.push(`${s.round} ${a.round}`)
   if (a.status === 'failed') meta.push(s.failed)
+  const used = a.tokens ? `${fmtTokens(a.tokens)} ${s.tokensWord}` : ''
+  // The name gives way first, then the model: both stay clear of the tokens.
+  const metaW = textW - (used ? textWidth(used, 11) + 12 : 0)
+  const metaText = fitText(meta.join('  ·  '), 11, Math.max(60, metaW - 70))
+  const nameText = fitText(typeName(a.type), 11, Math.max(40, metaW - textWidth(metaText, 11) - 8))
   const barW = textW
   const progress = progressOf(a)
   const stats = `${s.ctx} ${ctx}% · ${fmtTokens(a.contextTokens)}  ≈${fmtCost(a.costUsd)}  ${fmtTime(elapsed(a, at))}`
-  const steps = a.stepTotal ? `${a.stepDone ?? 0}/${a.stepTotal}${a.stepNote ? ' · ' + a.stepNote : ''}` : ''
+  const steps = stepsOf(a)
   const stepsW = Math.max(0, barW - textWidth(stats, 11) - 12)
   // Without reported steps the bar falls back to the context, drawn grey.
   const fillW = Math.round(barW * (progress ?? ctx / 100))
   return svg(
     W,
     66,
-    `${rowCrab(W, 0, 14, costumeOf(a.type), false, a.status === 'running')}
-<text class="t" ${startText(W, 42, 18)} font-family="${FONT}" font-size="13" font-weight="600">${xml(fitText(a.description || a.type, 13, textW))}</text>
-<text ${startText(W, 42, 34)} font-family="${FONT}" font-size="11"><tspan fill="${color}">${xml(tier === 'other' ? a.type : tierWord(tier))}</tspan><tspan class="s">  ${xml(meta.join('  ·  '))}</tspan></text>
-${steps && stepsW > 30 ? `<text class="t" ${startText(W, 42, 49)} font-family="${FONT}" font-size="11" font-variant-numeric="tabular-nums">${xml(fitText(steps, 11, stepsW))}</text>` : ''}
-<text class="s" ${endText(W, 42 + barW, 49, true)} font-family="${FONT}" font-size="11" font-variant-numeric="tabular-nums">${stats}</text>
-<rect class="k" x="${mx(W, 42, barW)}" y="55" width="${barW}" height="4" rx="2"/><rect${progress === null ? ' class="m"' : ''} x="${mx(W, 42, fillW)}" y="55" width="${fillW}" height="4" rx="2"${progress === null ? '' : ` fill="${color}"`}/>
+    `${rowCrab(W, 2, 10, costumeOf(a.type), false, a.status === 'running', accentOf(a.type))}
+<text class="t" ${startText(W, TEXT_X, 18)} font-family="${FONT}" font-size="13" font-weight="600">${xml(fitText(a.description || a.type, 13, textW))}</text>
+<text ${startText(W, TEXT_X, 34)} font-family="${FONT}" font-size="11"><tspan fill="${color}">${xml(nameText)}</tspan><tspan class="s">  ${xml(metaText)}</tspan></text>
+${used ? `<text class="s" ${endText(W, TEXT_X + barW, 34, true)} font-family="${FONT}" font-size="11" font-variant-numeric="tabular-nums">${xml(used)}</text>` : ''}
+${steps && stepsW > 30 ? `<text class="t" ${startText(W, TEXT_X, 49)} font-family="${FONT}" font-size="11" font-variant-numeric="tabular-nums">${xml(fitText(steps, 11, stepsW))}</text>` : ''}
+<text class="s" ${endText(W, TEXT_X + barW, 49, true)} font-family="${FONT}" font-size="11" font-variant-numeric="tabular-nums">${stats}</text>
+<rect class="k" x="${mx(W, TEXT_X, barW)}" y="55" width="${barW}" height="4" rx="2"/><rect${progress === null ? ' class="m"' : ''} x="${mx(W, TEXT_X, fillW)}" y="55" width="${fillW}" height="4" rx="2"${progress === null ? '' : ` fill="${color}"`}/>
 ${statusMark(mx(W, W - 8), 16, a.status, color)}
 <line class="ln" x1="0" y1="65.5" x2="${W}" y2="65.5"/>`,
   )
@@ -726,15 +543,15 @@ ${statusMark(mx(W, W - 8), 16, a.status, color)}
 const plannedSvg = (W: number, p: Planned): string => {
   const tier = p.tier in TIER_COLOR ? p.tier : 'other'
   const color = colorOf(tier)
-  const textW = W - 42 - 22
+  const textW = W - TEXT_X - 22
   const meta = [tierModel(tier)]
   if (p.after.length) meta.push(`${tr().after} ${p.after.join(', ')}`)
   return svg(
     W,
     46,
-    `${rowCrab(W, 0, 6, tier, true)}
-<text class="s" ${startText(W, 42, 18)} font-family="${FONT}" font-size="13" font-weight="600">${xml(fitText(`${p.n}. ${p.title}`, 13, textW))}</text>
-<text ${startText(W, 42, 34)} font-family="${FONT}" font-size="11"><tspan fill="${color}">${xml(tierWord(tier))}</tspan><tspan class="m">  ${xml(meta.filter(Boolean).join('  ·  '))}</tspan></text>
+    `${rowCrab(W, 2, 2, tier, true)}
+<text class="s" ${startText(W, TEXT_X, 18)} font-family="${FONT}" font-size="13" font-weight="600">${xml(fitText(`${p.n}. ${p.title}`, 13, textW))}</text>
+<text ${startText(W, TEXT_X, 34)} font-family="${FONT}" font-size="11"><tspan fill="${color}">${xml(tierWord(tier))}</tspan><tspan class="m">  ${xml(meta.filter(Boolean).join('  ·  '))}</tspan></text>
 ${statusMark(mx(W, W - 8), 16, 'planned', color)}
 <line class="ln" x1="0" y1="45.5" x2="${W}" y2="45.5"/>`,
   )
@@ -742,16 +559,21 @@ ${statusMark(mx(W, W - 8), 16, 'planned', color)}
 
 const compactSvg = (W: number, list: AgentRun[], planned: Planned[], t: ReturnType<typeof totals>): string => {
   const icons = [
-    ...list.filter(a => a.status === 'running').map(a => ({ k: costumeOf(a.type), c: colorOf(tierOf(a.type)), s: 'running', dim: false })),
-    ...list.filter(a => a.status !== 'running').map(a => ({ k: costumeOf(a.type), c: colorOf(tierOf(a.type)), s: a.status, dim: false })),
+    ...list.filter(a => a.status === 'running').map(a => ({ k: costumeOf(a.type), c: accentOf(a.type), s: 'running', dim: false })),
+    ...list.filter(a => a.status !== 'running').map(a => ({ k: costumeOf(a.type), c: accentOf(a.type), s: a.status, dim: false })),
     ...planned.map(p => ({ k: p.tier in TIER_COLOR ? p.tier : 'other', c: colorOf(p.tier), s: 'planned', dim: true })),
   ]
   const fit = Math.max(1, Math.floor((W - 150) / 36))
-  const shown = icons.slice(0, fit)
+  // As many as fit the line, and the image: the surface refuses one past its limit.
+  const drawn: string[] = []
+  for (const [i, ic] of icons.slice(0, fit).entries()) {
+    const one = rowCrab(W, i * 36, 0, ic.k, ic.dim, ic.s === 'running', ic.c, SMALL_SCALE) + (ic.s === 'running' ? `<circle class="live" cx="${mx(W, i * 36 + 32)}" cy="4" r="3" fill="${ic.c}"/>` : '')
+    if (drawn.length && drawn.join('').length + one.length > 100_000) break
+    drawn.push(one)
+  }
+  const shown = drawn
   const more = icons.length - shown.length
-  const body = shown
-    .map((ic, i) => rowCrab(W, i * 36, 0, ic.k, ic.dim, ic.s === 'running') + (ic.s === 'running' ? `<circle class="live" cx="${mx(W, i * 36 + 32)}" cy="4" r="3" fill="${ic.c}"/>` : ''))
-    .join('')
+  const body = drawn.join('')
   const x = shown.length * 36 + (more ? 4 : 0)
   return svg(
     W,
@@ -768,11 +590,12 @@ const ctxBar = (pct: number, width: number): string => {
   return '█'.repeat(filled) + '░'.repeat(Math.max(0, width - filled))
 }
 
-const STATUS_GLYPH: Record<string, string> = { running: '●', done: '✓', failed: '✗', planned: '◷' }
+const STATUS_GLYPH: Record<string, string> = { running: '●', done: '✓', failed: '✗', planned: '◷', idle: '○' }
 
 // Opens the agents pane, or closes it when it is up; true when it ends up open.
 async function togglePane($: EngineInterface): Promise<boolean> {
-  const isOpen = (await $.ui.panes()).some(p => p.id === PANE)
+  // One that opened by itself in a narrow window waits undrawn: asking for it shows it.
+  const isOpen = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)
   if (isOpen) {
     await $.ui.close({ id: PANE })
     return false
@@ -790,10 +613,128 @@ async function autoOpen($: EngineInterface, key: string): Promise<void> {
   void $.ui.open({ id: PANE, title: tr().pane })
 }
 
+const flowOfTasks = (items: readonly TaskItem[], prev: Flow | null, at: number): Flow => {
+  const done = doneOf(items)
+  const isFinished = done === items.length
+  return {
+    ...blank(),
+    title: clip(currentOf(items) || prev?.title || items[items.length - 1]?.title || tr().session, MAX_TITLE),
+    total: items.length,
+    done,
+    phase: 'delegate',
+    isFinished,
+    source: 'tasks',
+    ...(isFinished ? { endedAt: at } : {}),
+  }
+}
+
+const flowOfAgents = (list: readonly AgentRun[], since: number, at: number): Flow | null => {
+  const mine = list.filter(a => a.startedAt >= since)
+  const running = mine.filter(a => a.status === 'running')
+  const last = running[running.length - 1] ?? mine[mine.length - 1]
+  if (!last) return null
+  return {
+    ...blank(),
+    title: clip(last.description || last.type || tr().agentsTitle, MAX_TITLE),
+    total: mine.length,
+    done: mine.length - running.length,
+    running: running.length,
+    phase: 'delegate',
+    isFinished: running.length === 0,
+    source: 'agents',
+    since,
+    ...(running.length === 0 ? { endedAt: at } : {}),
+  }
+}
+
+// Keeps the band on the work at hand while nobody reports it: Claude's task list, or the
+// subagents when it keeps none. A reported flow has the band until it is finished.
+async function follow($: EngineInterface): Promise<void> {
+  if (!isFollowing) return
+  const at = await $.clock.now()
+  const { items, touchedAt, isHidden } = await read($, tasks)
+  const list = await read($, agents)
+  const m = await read($, main)
+  const isOpen = items.some(t => t.status !== 'completed')
+  const isFresh = touchedAt >= (m?.turnAt ?? 0)
+  const isBusy = list.some(a => a.status === 'running')
+  await update($, flow, prev => {
+    if (prev && !prev.source && !prev.isFinished) return prev
+    // An old list left unfinished gives way to agents at work now.
+    if (!isHidden && items.length && (isOpen ? isFresh || !isBusy : prev?.source === 'tasks')) {
+      return prev?.source === 'tasks' && prev.isFinished && !isOpen ? prev : flowOfTasks(items, prev, at)
+    }
+    if (prev?.source === 'agents') {
+      if (!prev.isFinished) return flowOfAgents(list, prev.since ?? at, at) ?? prev
+      return isBusy ? flowOfAgents(list, Math.min(...list.filter(a => a.status === 'running').map(a => a.startedAt)), at) : prev
+    }
+    return isBusy ? flowOfAgents(list, Math.min(...list.filter(a => a.status === 'running').map(a => a.startedAt)), at) : prev
+  })
+}
+
+const freshMain = (model: string, at: number): MainRun => ({
+  model,
+  status: 'running',
+  turnAt: at,
+  busyMs: 0,
+  contextTokens: 0,
+  contextMax: windowOf(model),
+  tokens: 0,
+  costUsd: 0,
+  calls: 0,
+})
+
+type Step = { model: string; effort?: unknown }
+type StepResult = { usage: (Usage & { model?: string }) | null; toolUses?: readonly { name: string; input: unknown }[] }
+
+const sizeOf = (u: Usage): number =>
+  (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0)
+
+/** The last call that is work, and how many there are. */
+const worked = (result: StepResult): { activity?: string; calls: number } => {
+  const work = (result.toolUses ?? []).filter(u => !isReporting(u.name))
+  return { activity: work[work.length - 1]?.name, calls: work.length }
+}
+
+// The main session's own request: its numbers, and the task list its calls keep.
+async function followMain($: EngineInterface, e: Step, result: StepResult): Promise<void> {
+  const at = await $.clock.now()
+  const { activity, calls } = worked(result)
+  await update($, main, (prev): MainRun => {
+    const m = prev ?? freshMain(e.model, at)
+    const u = result.usage
+    const model = u?.model || e.model
+    return {
+      ...m,
+      model,
+      effort: typeof e.effort === 'string' ? e.effort : m.effort,
+      status: 'running',
+      activity: activity ?? m.activity,
+      calls: m.calls + calls,
+      ...(u
+        ? { contextTokens: sizeOf(u), contextMax: windowOf(model), tokens: m.tokens + sizeOf(u), costUsd: m.costUsd + costOf(model, u, true) }
+        : {}),
+    }
+  })
+  let isChanged = false
+  for (const use of result.toolUses ?? []) {
+    const { items } = await read($, tasks)
+    const next = applyCall(items, use.name, use.input)
+    if (!next) continue
+    isChanged = true
+    const isNew = isNewList(use.name, use.input, items)
+    await update($, tasks, prev => ({ items: next, touchedAt: at, isHidden: isNew ? false : prev.isHidden }))
+  }
+  if (isChanged) await follow($)
+}
+
 export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     lang = await detectLang($, options.language)
+    isFollowing = options.band !== 'savvy'
+    // A turn cut off by a restart is over.
+    if ((await read($, main))?.status === 'running') await update($, main, (m): MainRun | null => (m ? { ...m, status: 'idle' } : m))
     await $.tool.register({
       name: 'progress',
       description:
@@ -829,9 +770,9 @@ export const register: Register = (on, options) => {
     await $.tool.register({
       name: 'step',
       description:
-        'For savvy-flow workers: report progress on your own task to the agents panel. ' +
-        'Right after reading the brief, call it with `total` (your plan in 3-8 steps) and `done: 0`; ' +
-        'call it again as each step finishes. Cheap and silent: it only draws a bar.',
+        'For subagents: report progress on your own task to the agents panel. ' +
+        'Call it with `total` (your plan in 2-8 steps) and `done: 0` beside your first other tool call; ' +
+        'call it again with `done` and `note` as each step finishes. Cheap and silent: it only draws a bar.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -853,8 +794,12 @@ export const register: Register = (on, options) => {
     $.clock.every(1000, () => {
       void (async () => {
         const list = await read($, agents)
-        if (!list.some(a => a.status === 'running')) return
+        const f = await read($, flow)
+        const m = await read($, main)
         const at = await $.clock.now()
+        // A finished flow that nobody reported leaves the band by itself.
+        if (f?.source && f.isFinished && at - (f.endedAt ?? at) > LINGER_MS) await update($, flow, p => (p?.source && p.isFinished ? null : p))
+        if (m?.status !== 'running' && !list.some(a => a.status === 'running')) return
         await update($, now, () => at)
       })()
     })
@@ -882,6 +827,11 @@ export const register: Register = (on, options) => {
     if (isNewFlow(prev, input) && input.title !== undefined) {
       // A new flow starts with a clean list; agents still running stay.
       await update($, agents, list => list.filter(a => a.status === 'running'))
+      // The panel adds up this flow: the session's own numbers start over with it.
+      if (await read($, main)) {
+        const at = await $.clock.now()
+        await update($, main, m => (m ? { ...m, turnAt: m.status === 'running' ? at : m.turnAt, busyMs: 0, tokens: 0, costUsd: 0, calls: 0 } : m))
+      }
     }
     const next = await update($, flow, p => merge(p, input))
     if (next && input.tasks?.length) await autoOpen($, next.title)
@@ -909,7 +859,8 @@ export const register: Register = (on, options) => {
   // Safety net: worker launches move the faint layer even if the orchestrator forgets to report.
   on('tool.call', { tool: 'Agent' }, async ($, e, next) => {
     const type = String(e.subagent_type ?? '')
-    if (!type.startsWith('savvy-')) return next(e)
+    // `savvy-light`, or `savvy-flow:savvy-light` from the plugin.
+    if (tierOf(type) === 'other') return next(e)
 
     await update($, flow, prev => {
       const base = prev && !prev.isFinished ? { ...blank(), ...prev } : blank()
@@ -923,13 +874,19 @@ export const register: Register = (on, options) => {
   })
 
   on('agent.spawn', async ($, e, next) => {
-    const isUnbriefed = e.subagentType.startsWith('savvy-') && !e.prompt.includes(STEP_TOOL)
-    const started = await next(isUnbriefed ? { ...e, prompt: e.prompt + STEP_BRIEF } : e)
+    const isSavvy = tierOf(e.subagentType) !== 'other'
+    // A resumed run's prompt is its own; a workflow's script and a teammate's lead own theirs.
+    const isOurs = e.resume === undefined && e.workflow === undefined && e.isTeammate === undefined && e.tool_use_id !== ''
+    const brief = isSavvy ? STEP_BRIEF : options.steps === 'savvy' ? '' : briefOf(e.subagentType)
+    const isAsked = isOurs && brief !== '' && !e.prompt.includes(STEP_TOOL)
+    const started = await next(isAsked ? { ...e, prompt: e.prompt + brief } : e)
     if (started.deny !== undefined) return started
 
     const at = await $.clock.now()
     await update($, agents, list => {
       const round = 1 + list.filter(a => norm(a.description) === norm(e.description) && e.description).length
+      const old = e.resume ? list.find(a => a.agentId === started.agentId) : undefined
+      if (old) return list.map((a): AgentRun => (a === old ? { ...a, status: 'running', endedAt: undefined } : a))
       const run: AgentRun = {
         id: started.agentId ?? e.tool_use_id,
         agentId: started.agentId,
@@ -944,11 +901,13 @@ export const register: Register = (on, options) => {
         costUsd: 0,
         steps: 0,
         round,
+        ...(isAsked && !isSavvy ? { isAsked } : {}),
       }
       return [...list.filter(a => a.id !== run.id), run].slice(-200)
     })
     await update($, now, () => at)
-    if (e.subagentType.startsWith('savvy-')) {
+    await follow($)
+    if (isSavvy) {
       const f = await read($, flow)
       await autoOpen($, f && !f.isFinished ? f.title : 'savvy-flow')
     } else if (options.autoOpen === 'any') {
@@ -959,12 +918,52 @@ export const register: Register = (on, options) => {
 
   // Each model request of a subagent: live context, tokens and cost.
   on('turn.step', async function* ($, e, next) {
-    const result = yield* next(e)
     const agentId = e.agentId
+    // Nothing here may cost the turn anything: a drawing that fails is only not drawn.
+    if (!agentId) {
+      try {
+        const at = await $.clock.now()
+        await update($, main, (m): MainRun => (m ? (m.status === 'running' ? m : { ...m, status: 'running', turnAt: at }) : freshMain(e.model, at)))
+        await update($, now, () => at)
+      } catch {
+        // The row catches up with the next request.
+      }
+    }
+    const result = yield* next(e)
+    if (!agentId) {
+      try {
+        await followMain($, e, result)
+      } catch {
+        // As above.
+      }
+      return result
+    }
     const usage = result.usage
-    if (!agentId || !usage) return result
+    const { activity, calls } = worked(result)
+    const todos = (result.toolUses ?? []).filter(u => u.name === 'TodoWrite').pop()
+    const own = todos ? applyCall([], todos.name, todos.input) : undefined
+    const said = stepLine(result.answer)
+    if (calls || own?.length || said) {
+      await update($, agents, list =>
+        list.map((a): AgentRun =>
+          a.agentId !== agentId
+            ? a
+            : {
+                ...a,
+                activity: activity ?? a.activity,
+                calls: (a.calls ?? 0) + calls,
+                // An agent that keeps a list of its own has its steps there.
+                ...(own?.length ? { stepDone: doneOf(own), stepTotal: own.length, stepNote: currentOf(own) || undefined } : {}),
+                // Nor is a line in its text anything but its own words, unless it was asked for one.
+                ...(said && a.isAsked ? said : {}),
+              },
+        ),
+      )
+    }
+    if (!usage) return result
 
     const model = usage.model || e.model
+    const isBack = (await read($, agents)).some(a => a.agentId === agentId && a.status !== 'running')
     await update($, agents, list =>
       list.map((a): AgentRun =>
         a.agentId !== agentId
@@ -992,7 +991,22 @@ export const register: Register = (on, options) => {
             },
       ),
     )
+    if (isBack) await follow($)
     return result
+  })
+
+  // A task's id is in the answer to its creation; later calls name it by that.
+  on('tool.call', { tool: 'TaskCreate' }, async ($, e, next) => {
+    const answer = await next(e)
+    try {
+      const id = (answer.result as { task?: { id?: unknown } } | undefined)?.task?.id
+      if (e.agentId === undefined && id !== undefined) {
+        await update($, tasks, prev => ({ ...prev, items: named(prev.items, e.subject, id) }))
+      }
+    } catch {
+      // The list is only drawn.
+    }
+    return answer
   })
 
   on('turn.complete', async ($, e, next) => {
@@ -1023,6 +1037,17 @@ export const register: Register = (on, options) => {
         }),
       )
       await update($, now, () => at)
+      await follow($)
+    } else {
+      try {
+        const at = await $.clock.now()
+        await update($, main, (m): MainRun | null =>
+          m && m.status === 'running' ? { ...m, status: 'idle', busyMs: m.busyMs + Math.max(0, at - m.turnAt), activity: undefined } : m,
+        )
+        await update($, now, () => at)
+      } catch {
+        // The row catches up with the next turn.
+      }
     }
     return next(e)
   })
@@ -1034,14 +1059,20 @@ export const register: Register = (on, options) => {
     const list = await read($, agents)
     const f = await read($, flow)
     const p: Panel = await read($, panel)
-    const at = Math.max(await read($, now), ...list.map(a => a.startedAt), 0)
+    const m = options.mainRow === 'off' ? null : await read($, main)
+    const { items } = await read($, tasks)
+    const at = Math.max(await read($, now), ...list.map(a => a.startedAt), m?.turnAt ?? 0, 0)
+    const own = m ? mainRow(m, items, f, at) : null
 
     const running = list.filter(a => a.status === 'running').reverse()
     const finished = list.filter(a => a.status !== 'running').reverse()
     const planned = plannedOf(f, list)
-    const t = totals(list, at)
+    const t = totals(own ? [...list, own] : list, at)
+    // Background agents may work on after the session's own turn: the longer of the two.
+    if (own) t.time = Math.max(elapsed(own, at), totals(list, at).time)
     // The pane's title says "Agents"; inside, only the flow's own name.
-    const title = f && !f.isFinished ? f.title : ''
+    // A flow the mod follows by itself is named by its own rows.
+    const title = f && !f.isFinished && !f.source ? f.title : ''
 
     const toggleCompact = (
       <Button
@@ -1059,7 +1090,7 @@ export const register: Register = (on, options) => {
         onPress={() => update($, panel, prev => ({ ...prev, isDoneCollapsed: !prev.isDoneCollapsed }))}
       />
     )
-    const isEmpty = list.length === 0 && planned.length === 0
+    const isEmpty = list.length === 0 && planned.length === 0 && !own
     const summary = `≈${fmtCost(t.cost)}, ${fmtTokens(t.tokens)} ${s.tokensWord}, ${fmtTime(t.time)}`
 
     if (e.surface === 'desktop' && 'Svg' in ui) {
@@ -1073,17 +1104,42 @@ export const register: Register = (on, options) => {
 
       // In Hebrew the column hugs the right edge: section heads and buttons right-aligned.
       const align = isRtl() ? 'flex-end' : undefined
-      if (p.isCompact) {
+      // Minimized to the app's corner, the pane is its one-line self, with nothing to press.
+      const isWidget = e.props.placement === 'widget'
+      if (p.isCompact || isWidget) {
         return (
           <Box flexDirection="column" gap={1} alignItems={align}>
-            <Svg source={compactSvg(W, list, planned, t)} alt={`${list.length} ${s.agentsCount}, ${summary}`} width={W} height={32} />
-            {toggleCompact}
+            <Svg source={compactSvg(W, own ? [own, ...list] : list, planned, t)} alt={`${list.length} ${s.agentsCount}, ${summary}`} width={W} height={32} />
+            {!isWidget && toggleCompact}
           </Box>
         )
       }
       const shownDone = p.isDoneCollapsed ? 0 : finished.length
-      const lines = 1 + (isEmpty ? 1 : 0) + (running.length > 0 ? 1 : 0) + (finished.length > 0 ? 1 : 0) + (planned.length > 0 ? 1 : 0)
-      const gridH = headerHeight(title) + lines * LINE_H + (running.length + shownDone) * 66 + planned.length * 46
+      const lines = 1 + (isEmpty ? 1 : 0) + (own ? 1 : 0) + (running.length > 0 ? 1 : 0) + (finished.length > 0 ? 1 : 0) + (planned.length > 0 ? 1 : 0)
+      const gridH = headerHeight(title) + lines * LINE_H + ((own ? 1 : 0) + running.length + shownDone) * 66 + planned.length * 46
+      const body = (
+        <Box flexDirection="column" alignItems={align}>
+          <Svg source={headerSvg(W, title, t)} alt={title ? `${title}: ${summary}` : summary} width={W} height={headerHeight(title)} />
+          {toggleCompact}
+          {isEmpty && <Text dimColor>{s.empty}</Text>}
+          {own && section('h-main', s.session)}
+          {own && <Svg key={MAIN} source={agentSvg(W, own, at)} alt={`${own.description}: ${modelName(own.model)}, ${own.status === 'running' ? s.isRunning : s.isIdle}`} width={W} height={66} />}
+          {running.length > 0 && section('h-run', `${s.running} · ${running.length}`)}
+          {running.map(a => (
+            <Svg key={a.id} source={agentSvg(W, a, at)} alt={`${a.description}: ${modelName(a.model)}, ${s.isRunning}`} width={W} height={66} />
+          ))}
+          {finished.length > 0 && toggleDone}
+          {!p.isDoneCollapsed &&
+            finished.map(a => (
+              <Svg key={a.id} source={agentSvg(W, a, at)} alt={`${a.description}: ${modelName(a.model)}, ${s.isFinished}`} width={W} height={66} />
+            ))}
+          {planned.length > 0 && section('h-plan', `${s.planned} · ${planned.length}`)}
+          {planned.map(pl => (
+            <Svg key={`plan-${pl.n}`} source={plannedSvg(W, pl)} alt={`${pl.n}. ${pl.title}: ${s.isPlanned}`} width={W} height={46} />
+          ))}
+        </Box>
+      )
+      if (options.backdrop !== 'dots') return body
       return (
         <Box flexDirection="column">
           {/* The grid sizes the pane; the content is placed over it, as an
@@ -1091,23 +1147,8 @@ export const register: Register = (on, options) => {
           {gridTiles(gridH).map((tileH, i) => (
             <Svg key={`grid-${i}`} source={gridSvg(W, tileH)} alt="dotted grid" width={W} height={tileH} />
           ))}
-          <Box flexDirection="column" position="absolute" top={0} left={0} right={0} alignItems={align}>
-            <Svg source={headerSvg(W, title, t)} alt={title ? `${title}: ${summary}` : summary} width={W} height={headerHeight(title)} />
-            {toggleCompact}
-            {isEmpty && <Text dimColor>{s.empty}</Text>}
-            {running.length > 0 && section('h-run', `${s.running} · ${running.length}`)}
-            {running.map(a => (
-              <Svg key={a.id} source={agentSvg(W, a, at)} alt={`${a.description}: ${modelName(a.model)}, ${s.isRunning}`} width={W} height={66} />
-            ))}
-            {finished.length > 0 && toggleDone}
-            {!p.isDoneCollapsed &&
-              finished.map(a => (
-                <Svg key={a.id} source={agentSvg(W, a, at)} alt={`${a.description}: ${modelName(a.model)}, ${s.isFinished}`} width={W} height={66} />
-              ))}
-            {planned.length > 0 && section('h-plan', `${s.planned} · ${planned.length}`)}
-            {planned.map(pl => (
-              <Svg key={`plan-${pl.n}`} source={plannedSvg(W, pl)} alt={`${pl.n}. ${pl.title}: ${s.isPlanned}`} width={W} height={46} />
-            ))}
+          <Box flexDirection="column" position="absolute" top={0} left={0} right={0}>
+            {body}
           </Box>
         </Box>
       )
@@ -1116,33 +1157,80 @@ export const register: Register = (on, options) => {
     // Terminal: the same content in text rows.
     const cols = Math.max(24, e.props.bodyColumns || 40)
     const barW = Math.max(6, Math.min(20, cols - 34))
+    // A crab of block characters where a row has room for one beside its words; another
+    // surface's letters are not of one width, so its rows keep to the symbol.
+    const hasCrabs = e.surface === 'terminal' && cols >= CRAB_COLUMNS + 3 + 27
+    const figure = (a: AgentRun) => {
+      const color = accentOf(a.type)
+      const isDown = a.status === 'running' && Math.floor(at / 1000) % 2 === 1
+      return (
+        <Box flexDirection="column" width={CRAB_COLUMNS + 2} flexShrink={0} marginLeft={1}>
+          {crabRows(capOf(a.type), color, isDown ? 1 : 0).map((runs, i) => (
+            <Text key={`r${i}`} wrap="clip">
+              {runs.map(([text, c, backdrop], n) => (
+                <Text key={`c${n}`} color={c} backgroundColor={backdrop}>
+                  {text}
+                </Text>
+              ))}
+              {i === 1 ? <Text color={color}> {glyphOf(a.type)}</Text> : ''}
+            </Text>
+          ))}
+        </Box>
+      )
+    }
     const row = (a: AgentRun) => {
-      const tier = tierOf(a.type)
-      const color = colorOf(tier)
+      const color = accentOf(a.type)
       const ctx = ctxOf(a)
       const progress = progressOf(a)
       const model = runModel(a)
-      const steps = a.stepTotal ? `${a.stepDone ?? 0}/${a.stepTotal}${a.stepNote ? ' ' + a.stepNote : ''} · ` : ''
+      const steps = stepsOf(a)
+      const bar = progress === null ? <Text dimColor>{ctxBar(ctx, barW)}</Text> : <Text color={color}>{ctxBar(progress * 100, barW)}</Text>
+      const stats = `${s.ctx} ${ctx}% · ${fmtTokens(a.contextTokens)} ≈${fmtCost(a.costUsd)} ${fmtTime(elapsed(a, at))}`
+      const head = (
+        <Box flexDirection="row" gap={1}>
+          {hasCrabs ? null : <Text color={color}>{glyphOf(a.type)}</Text>}
+          <Text bold wrap="truncate-end">
+            {a.description || a.type}
+          </Text>
+          <Text color={a.status === 'failed' ? 'red' : a.status === 'done' ? 'green' : color}>{STATUS_GLYPH[a.status]}</Text>
+        </Box>
+      )
+      const meta = `${model}${a.round > 1 ? ` · ${s.round} ${a.round}` : ''}${a.tokens ? ` · ${fmtTokens(a.tokens)} ${s.tokensWord}` : ''}`
+      if (hasCrabs) {
+        return (
+          <Box key={a.id} flexDirection="row" gap={1} marginBottom={1}>
+            {figure(a)}
+            <Box flexDirection="column" flexGrow={1}>
+              {head}
+              <Text wrap="truncate-end">
+                <Text color={color}>{typeName(a.type)}</Text>
+                <Text dimColor> · {meta}</Text>
+              </Text>
+              <Text wrap="truncate-end">
+                {bar}
+                <Text dimColor> {steps}</Text>
+              </Text>
+              <Text dimColor wrap="truncate-end">
+                {stats}
+              </Text>
+            </Box>
+          </Box>
+        )
+      }
       return (
         <Box key={a.id} flexDirection="column" marginBottom={1}>
-          <Box flexDirection="row" gap={1}>
-            <Text color={color}>▣</Text>
-            <Text bold wrap="truncate-end">
-              {a.description || a.type}
-            </Text>
-            <Text color={a.status === 'failed' ? 'red' : a.status === 'done' ? 'green' : color}>{STATUS_GLYPH[a.status]}</Text>
-          </Box>
+          {head}
           <Text dimColor wrap="truncate-end">
             {'  '}
-            {tier === 'other' ? a.type : tierWord(tier)} · {model}
-            {a.round > 1 ? ` · ${s.round} ${a.round}` : ''}
+            {typeName(a.type)} · {meta}
           </Text>
           <Text wrap="truncate-end">
             {'  '}
-            {progress === null ? <Text dimColor>{ctxBar(ctx, barW)}</Text> : <Text color={color}>{ctxBar(progress * 100, barW)}</Text>}
+            {bar}
             <Text dimColor>
               {' '}
-              {steps}{s.ctx} {ctx}% · {fmtTokens(a.contextTokens)} ≈{fmtCost(a.costUsd)} {fmtTime(elapsed(a, at))}
+              {steps ? `${steps} · ` : ''}
+              {stats}
             </Text>
           </Text>
         </Box>
@@ -1163,7 +1251,7 @@ export const register: Register = (on, options) => {
         {p.isCompact ? (
           <Text wrap="truncate-end">
             {[...running, ...finished].map(a => (
-              <Text key={a.id} color={colorOf(tierOf(a.type))}>
+              <Text key={a.id} color={accentOf(a.type)}>
                 {STATUS_GLYPH[a.status]}{' '}
               </Text>
             ))}
@@ -1176,6 +1264,8 @@ export const register: Register = (on, options) => {
         ) : (
           <Box flexDirection="column" marginTop={1}>
             {isEmpty && <Text dimColor>{s.empty}</Text>}
+            {own && <Text dimColor>{s.session}</Text>}
+            {own && row(own)}
             {running.length > 0 && <Text dimColor>{s.running} · {running.length}</Text>}
             {running.map(row)}
             {finished.length > 0 && toggleDone}
@@ -1214,18 +1304,22 @@ export const register: Register = (on, options) => {
     const { Box, Text, Button } = ui
     const list = await read($, agents)
     const crew = list.length + plannedOf(f, list).length
-    const isWorking = list.some(a => a.status === 'running')
+    const isWorking = e.props.isWorking || list.some(a => a.status === 'running')
     const crewButton = (
-      <Button key="savvy-agents" label={`×${crew}`} plain onPress={() => void togglePane($)} />
+      <Button key="savvy-agents" label={`×${Math.max(1, crew)}`} plain onPress={() => void togglePane($)} />
     )
-    const percent = `${Math.round(ratio(f) * 100)}%`
+    const percent = `${Math.round(ratio(f, list) * 100)}%`
     const dismiss = (
       <Button
         key="savvy-dismiss"
         label="✕"
         plain
         role="dismiss"
-        onPress={() => update($, flow, () => null)}
+        onPress={async () => {
+          // Dismissed, the task list stays off the band until there is a new one.
+          await update($, tasks, prev => ({ ...prev, isHidden: true }))
+          await update($, flow, () => null)
+        }}
       />
     )
 
@@ -1238,7 +1332,7 @@ export const register: Register = (on, options) => {
       return (
         <Box flexDirection="column">
           <Box flexDirection={isRtl() ? 'row-reverse' : 'row'} alignItems="center" gap={1}>
-            <Svg source={rowSvg(f, width, isWorking)} alt={`${f.title}: ${label(f)}, ${percent}`} width={width} height={H} />
+            <Svg source={rowSvg(f, width, isWorking, list)} alt={`${f.title}: ${label(f)}, ${percent}`} width={width} height={H} />
             {crewButton}
             {dismiss}
           </Box>
@@ -1257,10 +1351,20 @@ export const register: Register = (on, options) => {
             <Text color={f.isFinished ? DONE : ACCENT}>● </Text>
             <Text wrap="truncate-end">{f.title}</Text>
           </Box>
-          <Text color={f.isFinished ? DONE : ACCENT}>{barText(f, width)}</Text>
+          <Text color={f.isFinished ? DONE : ACCENT}>{barText(f, width, list)}</Text>
           <Text bold>{label(f)}</Text>
           <Text dimColor>{percent}</Text>
-          <Text color={CLAY}>▣</Text>
+          <Text>
+            <Text color={CLAY}>▐</Text>
+            <Text color={CLAY} backgroundColor={INK}>
+              ▛
+            </Text>
+            <Text color={CLAY}>█</Text>
+            <Text color={CLAY} backgroundColor={INK}>
+              ▜
+            </Text>
+            <Text color={CLAY}>▌</Text>
+          </Text>
           {crewButton}
           {dismiss}
         </Box>

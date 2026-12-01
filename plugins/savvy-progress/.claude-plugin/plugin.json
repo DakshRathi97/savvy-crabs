@@ -1,10 +1,10 @@
 {
   "name": "savvy-progress",
-  "version": "1.2.1",
-  "description": "Progress bar above the prompt for /savvy-flow, plus an agents panel (/agents-info): running, finished and planned subagents with model, task progress, context, cost and time.",
+  "version": "2.0.0",
+  "description": "A progress bar above the prompt and a live agents panel (/agents-info): the main session and every subagent with what it is doing, steps done, model, tokens, context, cost and time, each drawn as a crab of its own. The crabs edition of johnnyvizz's savvy-progress.",
   "author": {
-    "name": "johnnyvizz",
-    "url": "https://github.com/johnnyvizz"
+    "name": "DakshRathi97",
+    "url": "https://github.com/DakshRathi97"
   },
   "types": "./types/index.d.ts",
   "userConfig": {
@@ -23,15 +23,62 @@
     "autoOpen": {
       "type": "string",
       "title": "Open the agents panel",
-      "description": "savvy: when a savvy-flow worker starts or a plan is reported; any: also when any other subagent starts",
-      "default": "savvy",
+      "description": "any: when any subagent starts; savvy: only when a savvy-flow worker starts or a plan is reported",
+      "default": "any",
       "options": [
-        "savvy",
-        "any"
+        "any",
+        "savvy"
+      ]
+    },
+    "band": {
+      "type": "string",
+      "title": "Progress bar",
+      "description": "auto: follows Claude's task list and any subagents; savvy: only what savvy-flow reports",
+      "default": "auto",
+      "options": [
+        "auto",
+        "savvy"
+      ]
+    },
+    "steps": {
+      "type": "string",
+      "title": "Steps for subagents",
+      "description": "all: asks every subagent to report its steps (a few small tool calls each); savvy: only savvy-flow workers",
+      "default": "all",
+      "options": [
+        "all",
+        "savvy"
+      ]
+    },
+    "mainRow": {
+      "type": "string",
+      "title": "Main session in the panel",
+      "description": "on: the session's own row above its subagents; off: subagents only",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
+    "backdrop": {
+      "type": "string",
+      "title": "Panel background",
+      "description": "plain, or dots: a dotted grid behind the rows",
+      "default": "plain",
+      "options": [
+        "plain",
+        "dots"
       ]
     }
   },
-  "homepage": "https://github.com/johnnyvizz/claude-kit/tree/main/plugins/savvy-progress",
-  "repository": "https://github.com/johnnyvizz/claude-kit",
-  "license": "MIT"
+  "homepage": "https://github.com/DakshRathi97/savvy-crabs",
+  "repository": "https://github.com/DakshRathi97/savvy-crabs",
+  "license": "MIT",
+  "keywords": [
+    "mod",
+    "progress",
+    "subagents",
+    "agents",
+    "pixel-art"
+  ]
 }

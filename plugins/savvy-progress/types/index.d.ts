@@ -14,9 +14,19 @@ export type Flow = {
   phase: Phase
   isFinished: boolean
   tasks: PlannedTask[]
+  /**
+   * What the band follows when nobody reports: Claude's own task list, or the
+   * subagents at work. Absent on a flow reported through the `progress` tool.
+   */
+  source?: 'tasks' | 'agents'
+  /** When a followed flow of subagents began; its agents started no earlier. */
+  since?: number
+  /** When a followed flow ended; it leaves the band a little later. */
+  endedAt?: number
 }
 
-export type AgentStatus = 'running' | 'done' | 'failed'
+/** `idle` is the main session's alone, between its turns. */
+export type AgentStatus = 'running' | 'done' | 'failed' | 'idle'
 
 export type AgentRun = {
   id: string
@@ -38,6 +48,42 @@ export type AgentRun = {
   stepDone?: number
   stepTotal?: number
   stepNote?: string
+  /** Asked to say its steps in its text, where it has no tool to report them by. */
+  isAsked?: boolean
+  /** The tool it last called, and how many calls it has made. */
+  activity?: string
+  calls?: number
+}
+
+/** The session's own loop, which the panel shows above its subagents. */
+export type MainRun = {
+  model: string
+  effort?: string
+  status: 'running' | 'idle'
+  /** When the turn in progress, or the last one, began. */
+  turnAt: number
+  /** How long its finished turns took, together. */
+  busyMs: number
+  contextTokens: number
+  contextMax: number
+  tokens: number
+  costUsd: number
+  activity?: string
+  calls: number
+}
+
+export type TaskItem = {
+  id?: string
+  title: string
+  status: 'pending' | 'in_progress' | 'completed'
+}
+
+/** Claude's own task list, as its calls left it. */
+export type TaskList = {
+  items: TaskItem[]
+  touchedAt: number
+  /** Dismissed from the band until the next new list. */
+  isHidden: boolean
 }
 
 export type Panel = {
@@ -53,6 +99,8 @@ declare module 'claude-code' {
       agents: AgentRun[]
       panel: Panel
       now: number
+      main: MainRun | null
+      list: TaskList
     }
   }
 }

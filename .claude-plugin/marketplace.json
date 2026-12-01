@@ -1,28 +1,26 @@
 {
-  "name": "claude-kit",
-  "owner": { "name": "johnnyvizz", "url": "https://github.com/johnnyvizz" },
-  "metadata": { "description": "johnnyvizz's public Claude Code skills and mods." },
+  "name": "savvy-crabs",
+  "owner": {
+    "name": "DakshRathi97",
+    "url": "https://github.com/DakshRathi97"
+  },
+  "metadata": {
+    "description": "savvy-progress with a crab for every kind of agent, and savvy-flow to go with it. A fork of johnnyvizz's claude-kit."
+  },
   "plugins": [
-    {
-      "name": "savvy-flow",
-      "source": "./plugins/savvy-flow",
-      "description": "Skill: plan, delegate to tiered worker subagents, review.",
-      "version": "1.2.0",
-      "category": "skill"
-    },
     {
       "name": "savvy-progress",
       "source": "./plugins/savvy-progress",
-      "description": "Mod: progress bar above the prompt and a live agents panel; made for savvy-flow, shows any subagents.",
-      "version": "1.2.1",
+      "description": "Mod: a progress bar above the prompt and a live agents panel, with a crab for every kind of agent.",
+      "version": "2.0.0",
       "category": "mod"
     },
     {
-      "name": "session-band",
-      "source": "./plugins/session-band",
-      "description": "Mod: band above the prompt with turn, speed, cost, prompt cache countdown and context; notifies before the cache expires.",
-      "version": "0.2.0",
-      "category": "mod"
+      "name": "savvy-flow",
+      "source": "./plugins/savvy-flow",
+      "description": "Skill: plan, delegate to tiered worker subagents, review. As johnnyvizz publishes it.",
+      "version": "1.2.0",
+      "category": "skill"
     }
   ]
 }
