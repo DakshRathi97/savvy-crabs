@@ -38,8 +38,8 @@ const roleFor = (type: string): Role | undefined => {
 
 /** How an agent of this type looks. */
 export const roleOf = (type: string): Look => {
-  // The cave crew may come from a plugin: `caveman:cavecrew-builder`.
-  const own = BY_TYPE.get(type) ?? (/:cavecrew-/.test(type) ? BY_TYPE.get(type.replace(/^.*:/, '')) : undefined)
+  // The cave crew and savvy-flow's workers may come from a plugin: `savvy-flow:savvy-light`.
+  const own = BY_TYPE.get(type) ?? (/:(cavecrew|savvy)-/.test(type) ? BY_TYPE.get(type.replace(/^.*:/, '')) : undefined)
   if (own) return { key: `own-${own.type}`, color: own.color, glyph: own.glyph, cap: own.cap }
 
   const h = hash(type)

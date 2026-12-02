@@ -4,6 +4,7 @@
 import * as hand from './hands'
 import * as hat from './hats'
 import { GREEN, RED, SLATE, STRAW, VIOLET } from './pixels'
+import { colorOf } from './tiers'
 import type { Hat } from './hats'
 import type { Prop } from './hands'
 import type { Paint } from './pixels'
@@ -50,6 +51,7 @@ const proof = (name: string, color: string, glyph: string, outfit: Outfit) => me
 const plugin = (name: string, color: string, glyph: string, outfit: Outfit) => member(`plugin-dev:${name}`, color, glyph, 'plug', { hat: hat.plugHat, ...outfit })
 const sdk = (name: string, color: string, glyph: string, outfit: Outfit) =>
   member(`agent-sdk-dev:${name}`, color, glyph, 'screen', { hat: hat.terminalHat, ...outfit })
+const savvy = (tier: string, glyph: string, cap: CapName, outfit: Outfit) => member(`savvy-${tier}`, colorOf(tier), glyph, cap, outfit)
 const cave = (name: string, color: string, glyph: string, outfit: Outfit) => member(`cavecrew-${name}`, color, glyph, 'cave', { hat: hat.caveHair, ...outfit })
 
 const officer = { hat: hat.officerCap, front: hand.starBadge }
@@ -74,6 +76,13 @@ export const CREW: readonly Member[] = [
   member('workflow-subagent', '#588A25', '⊛', 'robot', { hat: hat.gearHelm, right: hand.relayBaton, left: hand.gear }),
   member('worker', '#AE6E2E', '▲', 'work', { hat: hat.workCap, low: hand.shovel, front: hand.hiVis }),
   member('comment-thread-analyst', '#258C73', '»', 'beanie', { hat: hat.beanie, right: hand.spool, left: hand.bubbleDots }),
+
+  // savvy-flow's workers: a marching band. The heavy tier plays the heaviest instrument.
+  savvy('fable', '♚', 'bearskin', { hat: hat.bearskin, right: hand.mace, front: hand.bandCoat }),
+  savvy('heavy', '♭', 'shako', { back: hand.sousaphone, hat: hat.shako, front: hand.both(hand.bandCoat, hand.sousaphoneCoil) }),
+  savvy('careful', '♬', 'shako', { hat: hat.shako, front: hand.both(hand.bandCoat, hand.snareDrum) }),
+  savvy('medium', '♫', 'shako', { hat: hat.shako, right: hand.fanfare, front: hand.bandCoat }),
+  savvy('light', '♩', 'shako', { hat: hat.shako, front: hand.both(hand.bandCoat, hand.piccolo) }),
 
   // The cave crew.
   cave('investigator', '#CA5C37', '☼', { right: hand.torch, left: hand.pawPrint }),

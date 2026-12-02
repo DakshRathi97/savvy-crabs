@@ -37,7 +37,7 @@ This is a fork of [johnnyvizz/claude-kit](https://github.com/johnnyvizz/claude-k
   <img src="assets/panel-light.png" alt="The agents panel twice: on the left a savvy-flow job with one worker running and three finished, on the right a session with seven subagents running" width="924">
 </picture>
 
-**A crab for every agent.** 61 drawn costumes for the agents in Claude Code and its official plugins, 25 roles for agents you write yourself, and an outfit of its own for any other name. Working crabs walk, and their tools move.
+**A crab for every agent.** 66 drawn costumes for the agents in Claude Code, its official plugins and savvy-flow, 25 roles for agents you write yourself, and an outfit of its own for any other name. Working crabs walk, and their tools move.
 
 <p align="center"><img src="assets/crew/claude-security.svg" alt="The seventeen crabs of the claude-security plugin" width="744"></p>
 
@@ -117,6 +117,7 @@ A plugin's agents are a family: they share a hat, and what they carry says what 
 | math-proof | the professor's hair and moustache |
 | plugin-dev | a plug for a hat |
 | agent-sdk-dev | a terminal for a head |
+| savvy-flow | a marching band: the heavy tier plays the sousaphone, the light one the piccolo |
 | **Your own agents** | dressed by their name: a `ui-designer` gets a beret and a palette, a `backend-developer` headphones and a laptop |
 
 [**Meet all of them →**](docs/CRABS.md)
@@ -164,7 +165,7 @@ Set them with `/plugin configure savvy-progress@savvy-crabs` in a terminal sessi
 | The bar shows | what savvy-flow reports | that, Claude's own task list, or any subagents |
 | Steps of | savvy-flow's workers | any subagent, by a tool or, where it has none, by a line in its text |
 | The panel lists | subagents | the session too, with what each is doing and the tokens it used |
-| Costumes | five tiers and Explore; a plain crab for the rest | 61 drawn, 25 roles, and one for any other name |
+| Costumes | five tiers and Explore; a plain crab for the rest | 66 drawn, 25 roles, and one for any other name |
 | In a terminal | a symbol | a crab |
 | `/agents-info` | closed a panel that was open but not shown | shows it |
 | savvy-flow's workers, installed as a plugin | not recognised | recognised |
@@ -187,8 +188,8 @@ scripts/draw.mjs      draws the pictures from the mod's own code
 
 ## Credits
 
-- **[johnnyvizz](https://github.com/johnnyvizz)** made savvy-progress and savvy-flow: the idea, the panel, the bar, the crab that walks and the five savvy workers' costumes.
-- johnnyvizz credits **DockCrab** (Clawdy) for the pixel crab's body and the chef's hat.
+- **[johnnyvizz](https://github.com/johnnyvizz)** made savvy-progress and savvy-flow: the idea, the panel, the bar and the crab that walks. Every costume here is new.
+- johnnyvizz credits **DockCrab** (Clawdy) for the pixel crab's body.
 - Clawd, the crab, is Anthropic's. This is a fan-made mod: it is not made, endorsed or supported by Anthropic.
 
 [MIT](LICENSE): do what you like with it, and keep the notice.

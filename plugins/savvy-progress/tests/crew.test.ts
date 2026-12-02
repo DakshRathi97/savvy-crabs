@@ -31,10 +31,10 @@ const MARKETPLACE: Readonly<Record<string, readonly string[]>> = {
   'pr-review-toolkit': ['code-reviewer', 'code-simplifier', 'comment-analyzer', 'pr-test-analyzer', 'silent-failure-hunter', 'type-design-analyzer'],
 }
 const PLUGINS = Object.entries(MARKETPLACE).flatMap(([p, names]) => names.map(n => `${p}:${n}`))
-const SAVVY = ['savvy-fable', 'savvy-heavy', 'savvy-careful', 'savvy-medium', 'savvy-light']
 const CUSTOM = ['my-agent', 'acme:helper-bot', 'zebra', 'constructor', '__proto__', '', 'ñandú 42']
 const ROLE_SAMPLES = ROLES.map(r => r.words[0] ?? '')
-const DRAWN = [...BUILT_IN, ...CAVE, ...PLUGINS, 'main']
+const SAVVY = ['savvy-fable', 'savvy-heavy', 'savvy-careful', 'savvy-medium', 'savvy-light']
+const DRAWN = [...BUILT_IN, ...CAVE, ...SAVVY, ...PLUGINS, 'main']
 
 type Box = { x: number; y: number; w: number; h: number; c: string }
 const clay = (f: (x: number, y: number, w: number, h: number, c: string, cls?: string) => void, arm = 0, cls?: string): void => {
@@ -74,8 +74,9 @@ const contrast = (a: string, b: string): number => {
 test('crew: every built-in and official plugin agent has a costume of its own', async () => {
   expect(PLUGINS).toHaveLength(45)
   for (const type of DRAWN) expect([type, roleOf(type).key]).toEqual([type, `own-${type}`])
-  // The cave crew also when a plugin brings it.
+  // The cave crew and savvy-flow's band also when a plugin brings them.
   expect(roleOf('caveman:cavecrew-builder').key).toBe('own-cavecrew-builder')
+  expect(roleOf('savvy-flow:savvy-light').key).toBe('own-savvy-light')
   // Two plugins ship a code-reviewer and a code-simplifier: each has its own.
   expect(roleOf('feature-dev:code-reviewer').key).not.toBe(roleOf('pr-review-toolkit:code-reviewer').key)
   expect(roleOf('code-simplifier:code-simplifier').key).not.toBe(roleOf('pr-review-toolkit:code-simplifier').key)
@@ -167,7 +168,7 @@ test('roles: the same name always looks the same, and two of one role differ', a
 
 // --- in the panel itself ---------------------------------------------------
 
-const ALL = [...DRAWN.filter(t => t !== 'main'), ...SAVVY, 'savvy-flow:savvy-heavy', ...ROLE_SAMPLES, ...CUSTOM]
+const ALL = [...DRAWN.filter(t => t !== 'main'), 'savvy-flow:savvy-heavy', ...ROLE_SAMPLES, ...CUSTOM]
 const pane = (bodyColumns: number) => ({ title: '', isFocused: false, bodyColumns, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} }) as const
 
 const crowd = async ($: Engine, on: On) => {
@@ -188,7 +189,7 @@ test('panel: the desktop draws every kind of agent in its costume, walking', asy
   for (const [i, type] of ALL.entries()) {
     const row = rows.find(r => r.includes(`>Job ${i}.<`)) ?? ''
     const worn = /<g class="c-([a-z]+) run">/.exec(row)?.[1]
-    expect([type, worn]).toEqual([type, /savvy-/.test(type) ? type.replace(/^.*savvy-/, '') : 'role'])
+    expect([type, worn]).toEqual([type, 'role'])
     expect(row.length < 131_072).toBe(true)
     drawn.set(type, /<g class="bd">(.*)<\/g><\/g>/.exec(row)?.[1] ?? '')
   }

@@ -46,6 +46,7 @@ export const WHITE: Ramp = ['#FFFFFF', '#EDECE7', '#C9C7BE', '#9C9A90']
 export const STRAW: Ramp = ['#F7E0A0', '#E2BF69', '#BA9342', '#8F6E2D']
 export const PINK: Ramp = ['#F7B7CF', '#E47FA6', '#B3557B', '#873D5B']
 export const ORANGE: Ramp = ['#FFC888', '#EE9445', '#BA6A26', '#8C4D18']
+export const FUR: Ramp = ['#938CA0', '#665F72', '#4E4859', '#3E3948']
 
 // One letter per pixel colour, the same in every drawing. Digits 0-3 are the drawing's
 // own ramp, and T t d D the accent's, both from highlight to deep.

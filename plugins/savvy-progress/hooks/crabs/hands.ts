@@ -1776,3 +1776,148 @@ export const lightningUp = raised(24, 0, [
 export const brassMagnifier = magnifier(GOLD)
 export const steelMagnifier = magnifier(STEEL)
 export const tanMagnifier = magnifier(TAN)
+
+// --- savvy-flow: the marching band's instruments ---------------------------
+
+/** The band's coat: two rows of gold buttons and a collar in the tier's colour. */
+export const bandCoat: Prop = c => {
+  c.art(9, 15, [
+    'TTttttttttdd',
+    '..G......g..',
+    '............',
+    '..g......y..',
+  ])
+}
+
+/** heavy: a sousaphone, its bell rising behind the head. Worn at the back, so it stays still. */
+export const sousaphone: Prop = c => {
+  c.art(16, 0, [
+    '...GGGGgg...',
+    '.GGGgggggyy.',
+    'GGgYYYYYYgyy',
+    'GgYKKKKKKYgy',
+    'GgYKKKKKKYgy',
+    'GgYKKKKKKYgy',
+    '.gyYYYYYYyy.',
+    '..gyyyyyyy..',
+    '....Ggy.....',
+    '....Ggy.....',
+  ])
+}
+
+/** The sousaphone's coil, worn across the body, and its valves. */
+export const sousaphoneCoil: Prop = c => {
+  c.art(7, 11, [
+    '...............Gg',
+    '.............GGgy',
+    '...........GGgy..',
+    '.........GGgy....',
+    '.......GGgy......',
+    '.....GGgy........',
+    '...GGgy..........',
+    '.GGgy............',
+    'Ggy..............',
+  ])
+  c.art(17, 15, [
+    'S.S.S',
+    'z.z.z',
+    'GgGgy',
+  ], { cls: 'tapa' })
+}
+
+/** light: a piccolo across the claws, and the notes it sends up. */
+export const piccolo: Prop = c => {
+  c.art(12, 15, [
+    'kSSSSSSSSSSSSSSSSz',
+    'kszKzzKzzKzzKzzzzZ',
+  ])
+  c.art(23, 1, [
+    '.tT',
+    '.t.',
+    'tt.',
+    'td.',
+  ], { cls: 'hop' })
+  c.art(26, 5, [
+    '.Td',
+    '.t.',
+    'tt.',
+    'td.',
+  ], { cls: 'blink' })
+}
+
+/** medium: a fanfare trumpet held high, its banner in the tier's colour. */
+export const fanfare: Prop = both(
+  raised(21, 0, [
+    '......GGG',
+    '......GgY',
+    '.....Ggy.',
+    '....Ggy..',
+    '...Ggy...',
+    '..Ggy....',
+    '.Ggy.....',
+    'Sgy......',
+  ]),
+  c => c.art(22, 4, [
+    'gTTttg',
+    '.TTttd',
+    '.TtGtd',
+    '.Tttdd',
+    '.tdddd',
+    '.g.g.g',
+  ], { cls: 'wave' }),
+)
+
+/** careful: a snare drum at the front, a stick raised in each claw. */
+export const snareDrum: Prop = c => {
+  c.art(8, 16, [
+    'SSSSSSSSSSSSSz',
+    'swwwwwwwwwwwvz',
+    'SSSSSSSSSSSSSz',
+    'TtgttgttgttgtD',
+    'TgttgttgttgttD',
+    'zzzzzzzzzzzzzZ',
+  ])
+  c.art(0, 8, [
+    'PP...',
+    'POo..',
+    '.Ooq.',
+    '..Ooq',
+    '...oq',
+  ], { cls: 'tapa' })
+  c.art(25, 8, [
+    '...PP',
+    '..oOP',
+    '.qoO.',
+    'qoO..',
+    'qo...',
+  ], { cls: 'tapb' })
+}
+
+/** fable: the drum major's mace, a gold orb on a staff wound with the tier's cord. */
+export const mace: Prop = c => {
+  c.art(25, 0, [
+    '.Gg.',
+    'GGgy',
+    'Ggyy',
+    '.yY.',
+  ], { cls: 'it' })
+  c.art(26, 4, [
+    'St',
+    'Sz',
+    'tz',
+    'Sz',
+    'St',
+    'Sz',
+    'tz',
+    'Sz',
+    'St',
+    'Sz',
+    'tz',
+    'Sz',
+    'St',
+    'Sz',
+    'tz',
+    'Sz',
+    'gy',
+  ], { cls: 'it' })
+}

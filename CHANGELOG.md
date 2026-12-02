@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0
+
+- savvy-flow's five workers are a marching band of this fork's own: a drum major for fable, and the sousaphone, snare drum, fanfare trumpet and piccolo for heavy, careful, medium and light. They replace the costumes the original drew.
+- The crab in the progress bar is the session's own, in its red cape.
+- 66 drawn costumes in all.
+
 ## 2.0.0
 
 The first release of this fork, from [savvy-progress 1.2.1](https://github.com/johnnyvizz/claude-kit/tree/main/plugins/savvy-progress).

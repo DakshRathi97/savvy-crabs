@@ -57,12 +57,9 @@ const CAPS = {
   viking: [['▜▟█████▙▛', '#A9B0BB']],
   flower: [[' ✿', '#E47FA6'], ['❀', '#EE9445'], ['✿', '#4499DE'], ['❀', '#E47FA6'], ['✿', '#EEBF4A'], ['❀', '#4499DE'], ['✿ ', '#EE9445']],
   fez: [['  ▐███▌  ', A]],
-  // The costumes of the upstream mod.
-  fable: [[' ╭─────╮ ', '#A9B0BB']],
-  heavy: [['▗▟█▚█▚█▙▖', '#95633A']],
-  careful: [['▂▗▟███▙▖▂', '#EEBF4A']],
-  medium: [[' ▟█▙█▟█▙ ', '#EDECE7']],
-  light: [[' ▗▟█', A], ['█', '#EDECE7'], ['█▙▖ ', A]],
+  // savvy-flow's band.
+  shako: [['  ▗', '#4767A6'], ['▟', A], ['█▙▖  ', '#4767A6']],
+  bearskin: [['  ▟', '#665F72'], ['█', A], ['██▙  ', '#665F72']],
   explore: [['▟▄▟█', '#6B6F78'], ['✕', '#EDECE7', '#6B6F78'], ['█▙▄▙', '#6B6F78']],
 } as const satisfies Record<string, readonly Run[]>
 

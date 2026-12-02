@@ -1,6 +1,6 @@
 {
   "name": "savvy-progress",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "A progress bar above the prompt and a live agents panel (/agents-info): the main session and every subagent with what it is doing, steps done, model, tokens, context, cost and time, each drawn as a crab of its own. The crabs edition of johnnyvizz's savvy-progress.",
   "author": {
     "name": "DakshRathi97",

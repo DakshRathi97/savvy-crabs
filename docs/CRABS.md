@@ -162,9 +162,17 @@ Wild hair with a bone through it, and a spotted pelt.
 
 ## savvy-flow's workers
 
-As johnnyvizz drew them: the astronaut, the detective, the engineer, the chef and the racer.
+A marching band, in shakos with plumes in each tier's colour and gold-buttoned coats. Each tier plays what suits its weight.
 
-<img src="../assets/crew/savvy-flow.svg" alt="The five crabs of savvy-flow" width="620">
+<img src="../assets/crew/savvy-flow.svg" alt="The five crabs of savvy-flow: a drum major and four band players" width="620">
+
+| Tier | Wears | Plays |
+| --- | --- | --- |
+| `savvy-fable` | the drum major's tall bearskin | leads with a mace wound in its cord |
+| `savvy-heavy` | the shako | the sousaphone, its bell over the shoulder |
+| `savvy-careful` | the shako | the snare drum, in strict time |
+| `savvy-medium` | the shako | a fanfare trumpet with its banner |
+| `savvy-light` | the shako | the piccolo, sending notes up |
 
 ## Your own agents
 

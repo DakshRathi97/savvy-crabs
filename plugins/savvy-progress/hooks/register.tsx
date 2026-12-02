@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { AgentRun, Flow, MainRun, Panel, Phase, PlannedTask, TaskItem } from '../types'
-import { CRAB_BOX, CRAB_SCALE, SMALL_SCALE, accentOf, capOf, costumeOf, crab, glyphOf, motion } from './crabs/draw'
+import { CRAB_BOX, CRAB_SCALE, SMALL_SCALE, accentOf, capOf, costumeOf, crab, glyphOf, motion, tierCostume } from './crabs/draw'
 import { CLAY, INK } from './crabs/pixels'
 import { CRAB_COLUMNS, crabRows } from './crabs/terminal'
 import { TIER_COLOR, colorOf, tierOf } from './crabs/tiers'
@@ -262,7 +262,8 @@ const rowSvg = (f: Flow, W: number, isWorking: boolean, list: readonly AgentRun[
   const titleAt = rtl ? `x="${W - 16}" direction="rtl" text-anchor="start"` : 'x="16"'
   const percentAt = rtl ? `x="${CRAB_W + 6}" y="${H / 2 + 4.5}"` : `x="${W - CRAB_W - 6}" y="${H / 2 + 4.5}" text-anchor="end"`
   const crabW = CRAB_BOX * 0.8
-  const walker = crab(rx(W - CRAB_W + 1, crabW), 0, 'other', false, isWorking, 0.8, rtl)
+  // The session's own crab walks the bar while Claude works.
+  const walker = crab(rx(W - CRAB_W + 1, crabW), 0, costumeOf(MAIN), false, isWorking, 0.8, rtl, accentOf(MAIN))
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <style>
@@ -549,7 +550,7 @@ const plannedSvg = (W: number, p: Planned): string => {
   return svg(
     W,
     46,
-    `${rowCrab(W, 2, 2, tier, true)}
+    `${rowCrab(W, 2, 2, tierCostume(tier), true, false, color)}
 <text class="s" ${startText(W, TEXT_X, 18)} font-family="${FONT}" font-size="13" font-weight="600">${xml(fitText(`${p.n}. ${p.title}`, 13, textW))}</text>
 <text ${startText(W, TEXT_X, 34)} font-family="${FONT}" font-size="11"><tspan fill="${color}">${xml(tierWord(tier))}</tspan><tspan class="m">  ${xml(meta.filter(Boolean).join('  ·  '))}</tspan></text>
 ${statusMark(mx(W, W - 8), 16, 'planned', color)}
@@ -561,7 +562,7 @@ const compactSvg = (W: number, list: AgentRun[], planned: Planned[], t: ReturnTy
   const icons = [
     ...list.filter(a => a.status === 'running').map(a => ({ k: costumeOf(a.type), c: accentOf(a.type), s: 'running', dim: false })),
     ...list.filter(a => a.status !== 'running').map(a => ({ k: costumeOf(a.type), c: accentOf(a.type), s: a.status, dim: false })),
-    ...planned.map(p => ({ k: p.tier in TIER_COLOR ? p.tier : 'other', c: colorOf(p.tier), s: 'planned', dim: true })),
+    ...planned.map(p => ({ k: tierCostume(p.tier), c: colorOf(p.tier), s: 'planned', dim: true })),
   ]
   const fit = Math.max(1, Math.floor((W - 150) / 36))
   // As many as fit the line, and the image: the surface refuses one past its limit.

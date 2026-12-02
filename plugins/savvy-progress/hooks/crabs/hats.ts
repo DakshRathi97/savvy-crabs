@@ -1,6 +1,6 @@
 // Headgear. A hat ends on the row above the head (y 9)
 // and lays a soft shadow on the forehead; a family shares one.
-import { HAIR, INDIGO, LEATHER, NAVY, OLIVE, RED, SILVER, SLATE, STRAW, TAN, TEAL, VIOLET } from './pixels'
+import { FUR, HAIR, INDIGO, LEATHER, NAVY, OLIVE, RED, SILVER, SLATE, STRAW, TAN, TEAL, VIOLET } from './pixels'
 import type { Paint, Ramp } from './pixels'
 
 export type Hat = (c: Paint) => void
@@ -983,4 +983,54 @@ export const tricorne: Hat = c => {
     'GGGggggggggggggggyyy',
     'KKKKKKKKKKKKKKKKKK',
   ])
+}
+
+// --- savvy-flow: the marching band ---------------------------------------
+
+/** The band's shako, its plume in the tier's colour. */
+export const shako: Hat = c => {
+  shadow(c)
+  c.art(14, 0, [
+    '..Tt',
+    '.TTt',
+    'TTtd',
+    '.tdd',
+  ])
+  c.mid(4, [
+    'GGGgggggggyy',
+    '001111111122',
+    '0011GGgy1122',
+    '0011gyyY1122',
+    '001111111122',
+    'jjjkkkkkkkkkkKKK',
+  ], { ramp: NAVY })
+  c.box(8, 10, 1, 4, 'g')
+  c.box(21, 10, 1, 4, 'y')
+}
+
+/** fable: the drum major's bearskin, taller than the band's, a plume at its side. */
+export const bearskin: Hat = c => {
+  shadow(c)
+  c.mid(0, [
+    '00111122',
+    '0011111122',
+    '001101111122',
+    '01111011101122',
+    '01101111101122',
+    '01111110111122',
+    '01011111011122',
+    '01111101111222',
+    'gGgggggggggyyg',
+    '01111111111222',
+  ], { ramp: FUR })
+  c.art(6, 2, [
+    '.T',
+    'TT',
+    'Tt',
+    'Tt',
+    'td',
+    '.d',
+  ])
+  c.box(8, 10, 1, 5, 'g')
+  c.box(21, 10, 1, 5, 'y')
 }
