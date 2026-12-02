@@ -8,7 +8,6 @@ Every crab is the same clay crab on a 30 × 28 grid. The hat says which family i
 - [pr-review-toolkit](#pr-review-toolkit)
 - [feature-dev](#feature-dev) · [math-proof](#math-proof) · [plugin-dev](#plugin-dev) · [agent-sdk-dev](#agent-sdk-dev)
 - [champion-kit, code-simplifier and hookify](#champion-kit-code-simplifier-and-hookify)
-- [The cave crew](#the-cave-crew)
 - [savvy-flow's workers](#savvy-flows-workers)
 - [Your own agents](#your-own-agents)
 - [Any other name](#any-other-name)
@@ -148,18 +147,6 @@ A terminal for a head, with a blinking cursor.
 | `code-simplifier:code-simplifier` | a headscarf and an apron | a broom and a bucket |
 | `hookify:conversation-analyzer` | an angler's hat with a fly in it | a rod, and the speech bubble it caught |
 
-## The cave crew
-
-Wild hair with a bone through it, and a spotted pelt.
-
-<img src="../assets/crew/cavecrew.svg" alt="The three crabs of the cave crew" width="372">
-
-| Agent | Carries |
-| --- | --- |
-| `cavecrew-investigator` | a torch and a paw print |
-| `cavecrew-builder` | a club and a stone wheel |
-| `cavecrew-reviewer` | a bone chisel and a tablet |
-
 ## savvy-flow's workers
 
 A marching band, in shakos with plumes in each tier's colour and gold-buttoned coats. Each tier plays what suits its weight.
@@ -176,7 +163,7 @@ A marching band, in shakos with plumes in each tier's colour and gold-buttoned c
 
 ## Your own agents
 
-An agent you write is dressed by what its name says it does. The last telling word decides, so `test-engineer` is a tester and `market-researcher` a researcher. Its colour and a small mark (a bow tie, a belt, freckles) come from the whole name, so two designers are never quite the same.
+An agent you write is dressed by what its name says it does. The last telling word decides, so `test-engineer` is a tester and `market-researcher` a researcher. Its colour and a small mark (a bow tie, a belt, freckles) come from the whole name, so two designers are seldom the same.
 
 <img src="../assets/crew/roles.svg" alt="The twenty-five roles" width="620">
 

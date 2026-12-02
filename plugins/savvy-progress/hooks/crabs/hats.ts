@@ -1,6 +1,6 @@
 // Headgear. A hat ends on the row above the head (y 9)
 // and lays a soft shadow on the forehead; a family shares one.
-import { FUR, HAIR, INDIGO, LEATHER, NAVY, OLIVE, RED, SILVER, SLATE, STRAW, TAN, TEAL, VIOLET } from './pixels'
+import { FUR, INDIGO, LEATHER, NAVY, OLIVE, RED, SILVER, SLATE, STRAW, TAN, TEAL, VIOLET } from './pixels'
 import type { Paint, Ramp } from './pixels'
 
 export type Hat = (c: Paint) => void
@@ -306,34 +306,6 @@ export const bucketHat: Hat = c => {
 }
 
 // --- built-in types and roles ---------------------------------------------
-
-/** The cave crew: wild hair, a bone through it and a spotted pelt. */
-export const caveHair: Hat = c => {
-  c.art(5, 5, [
-    '....0..00..0..1.....',
-    '..0001111111111122..',
-    '.000111111111111122.',
-    '00011111111111111122',
-    '00111111111111111122',
-    '0112............1122',
-    '012..............122',
-    '.1................2.',
-  ], { ramp: HAIR })
-  c.art(6, 2, [
-    '.PP............pp.',
-    'PPPppppppppppppppi',
-    'PPPpppppppppppppii',
-    '.pp............ii.',
-  ])
-  c.art(7, 18, [
-    'GgggygggggyggggY',
-    'ggyggggygggggygY',
-    'gggggyggygggyggY',
-    'g.ggg.gyg.ggg.gY',
-  ], {
-    map: { G: '#EBC276', g: '#D6A552', y: '#7A5230', Y: '#B18236' },
-  })
-}
 
 export const beretIn = (ramp: Ramp): Hat => c => {
   shadow(c)

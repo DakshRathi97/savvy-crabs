@@ -19,8 +19,13 @@ export type Flow = {
    * subagents at work. Absent on a flow reported through the `progress` tool.
    */
   source?: 'tasks' | 'agents'
-  /** When a followed flow of subagents began; its agents started no earlier. */
+  /**
+   * When the flow began. A followed flow's subagents started no earlier; a reported
+   * flow that names no tasks is moved only by runs since.
+   */
   since?: number
+  /** Followed subagents that ended without an answer: the flow is over, not done. */
+  failed?: number
   /** When a followed flow ended; it leaves the band a little later. */
   endedAt?: number
 }

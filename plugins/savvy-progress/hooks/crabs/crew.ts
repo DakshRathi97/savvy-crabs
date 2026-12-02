@@ -52,7 +52,6 @@ const plugin = (name: string, color: string, glyph: string, outfit: Outfit) => m
 const sdk = (name: string, color: string, glyph: string, outfit: Outfit) =>
   member(`agent-sdk-dev:${name}`, color, glyph, 'screen', { hat: hat.terminalHat, ...outfit })
 const savvy = (tier: string, glyph: string, cap: CapName, outfit: Outfit) => member(`savvy-${tier}`, colorOf(tier), glyph, cap, outfit)
-const cave = (name: string, color: string, glyph: string, outfit: Outfit) => member(`cavecrew-${name}`, color, glyph, 'cave', { hat: hat.caveHair, ...outfit })
 
 const officer = { hat: hat.officerCap, front: hand.starBadge }
 const keep = { hat: hat.castleHelm }
@@ -83,11 +82,6 @@ export const CREW: readonly Member[] = [
   savvy('careful', '♬', 'shako', { hat: hat.shako, front: hand.both(hand.bandCoat, hand.snareDrum) }),
   savvy('medium', '♫', 'shako', { hat: hat.shako, right: hand.fanfare, front: hand.bandCoat }),
   savvy('light', '♩', 'shako', { hat: hat.shako, front: hand.both(hand.bandCoat, hand.piccolo) }),
-
-  // The cave crew.
-  cave('investigator', '#CA5C37', '☼', { right: hand.torch, left: hand.pawPrint }),
-  cave('builder', '#957A28', '⌂', { right: hand.club, left: hand.stoneWheel }),
-  cave('reviewer', '#818122', '▯', { right: hand.boneChisel, left: hand.tablet }),
 
   // claude-security: the guard, its keep, its medics and its scanners.
   security('claude-security', '#5A79D3', '◈', 'officer', { ...officer, right: hand.walkie, left: hand.shield, front: undefined }),

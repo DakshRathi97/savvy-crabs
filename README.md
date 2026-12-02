@@ -37,7 +37,7 @@ This is a fork of [johnnyvizz/claude-kit](https://github.com/johnnyvizz/claude-k
   <img src="assets/panel-light.png" alt="The agents panel twice: on the left a savvy-flow job with one worker running and three finished, on the right a session with seven subagents running" width="924">
 </picture>
 
-**A crab for every agent.** 66 drawn costumes for the agents in Claude Code, its official plugins and savvy-flow, 25 roles for agents you write yourself, and an outfit of its own for any other name. Working crabs walk, and their tools move.
+**A crab for every agent.** 63 drawn costumes for the agents in Claude Code, its official plugins and savvy-flow, 25 roles for agents you write yourself, and an outfit of its own for any other name. Working crabs walk, and their tools move.
 
 <p align="center"><img src="assets/crew/claude-security.svg" alt="The seventeen crabs of the claude-security plugin" width="744"></p>
 
@@ -98,10 +98,10 @@ Nothing to set up. Start a new session and ask for something with a few steps.
 | Bring the panel forward | `/agents-info open` |
 | Open it from the bar | Click `×4`, the number of agents |
 | Shrink the panel to one line | **Collapse** |
-| Put the bar away | Click `✕`; it is back with the next task list |
+| Put the bar away | Click `✕`; it is back with the next task list, job or subagent |
 | Run a whole job with a plan and workers | `/savvy-flow:savvy-flow <task>` (needs [savvy-flow](#savvy-flow-optional)) |
 
-The bar follows whichever of these there is, in this order: a job an orchestrator reports (savvy-flow does), Claude's own task list, the subagents at work. The panel opens by itself when a subagent starts, in a window wide enough for it.
+The bar follows whichever of these there is, in this order: a job an orchestrator reports (savvy-flow does), Claude's own task list, the subagents at work. The panel opens by itself, in a window wide enough for it: once when the first subagent of a session starts, and once for each savvy-flow job. Closed, it stays closed until then.
 
 ## The crabs
 
@@ -145,7 +145,7 @@ Set them with `/plugin configure savvy-progress@savvy-crabs` in a terminal sessi
 
 ## Good to know
 
-- **Subagents get a line added to their task** asking them to report their steps, which takes a few small calls each. Set `steps` to `savvy` to stop that. Agents that do not report show what they are doing instead, like `Reading · 2 calls`.
+- **Subagents get a line added to their task** asking them to report their steps, which takes a few small calls each. Set `steps` to `savvy` to ask only savvy-flow's workers. Agents that do not report show what they are doing instead, like `Reading · 2 calls`.
 - **Cost is an estimate** from token counts at list prices, not your bill.
 - **It stays on your computer.** The mod makes no network request, starts no process and touches no file. [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) lists everything it sees and does.
 - **Mods are an early-access part of Claude Code**, so an update can break one. This was built and tested on 2.1.330 and 2.1.333, on macOS.
@@ -155,7 +155,7 @@ Set them with `/plugin configure savvy-progress@savvy-crabs` in a terminal sessi
 `savvy-flow` is johnnyvizz's workflow, unchanged: `/savvy-flow:savvy-flow <task>` has Claude plan the job, hand it to five tiers of worker agents and review what comes back. The bar then names the job and counts its accepted tasks. Before you use it, know that it:
 
 - adds about 576 tokens to every session,
-- runs `git init` and commits by itself in an **empty** folder (it never pushes),
+- runs `git init` and commits by itself in any folder that is not a git repository yet (it never pushes),
 - has one worker, `savvy-fable`, that needs access to the Fable model.
 
 ## What is different from the original
@@ -165,7 +165,7 @@ Set them with `/plugin configure savvy-progress@savvy-crabs` in a terminal sessi
 | The bar shows | what savvy-flow reports | that, Claude's own task list, or any subagents |
 | Steps of | savvy-flow's workers | any subagent, by a tool or, where it has none, by a line in its text |
 | The panel lists | subagents | the session too, with what each is doing and the tokens it used |
-| Costumes | five tiers and Explore; a plain crab for the rest | 66 drawn, 25 roles, and one for any other name |
+| Costumes | five tiers and Explore; a plain crab for the rest | 63 drawn, 25 roles, and one for any other name |
 | In a terminal | a symbol | a crab |
 | `/agents-info` | closed a panel that was open but not shown | shows it |
 | savvy-flow's workers, installed as a plugin | not recognised | recognised |
@@ -183,7 +183,7 @@ plugins/
   savvy-flow/         johnnyvizz's workflow, as published
 docs/                 installing, the gallery, how it works
 assets/               the pictures
-scripts/draw.mjs      draws the pictures from the mod's own code
+scripts/draw.mjs      draws the crab pictures (the SVGs) from the mod's own code
 ```
 
 ## Credits

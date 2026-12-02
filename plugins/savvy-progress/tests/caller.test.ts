@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 const PLUGIN = 'savvy-progress'
 const PROGRESS = 'mcp__savvy-progress__progress'
@@ -6,7 +6,8 @@ const band = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 
 
 // The flow is the main session's to report: a worker that calls `progress` could
 // otherwise rename it, mark it finished or wipe the finished workers from the panel.
-test('caller: a subagent cannot report the flow', async $ => {
+test('caller: a subagent cannot report the flow', async ($, on) => {
+  mock.clock(on, { now: 1_000_000 })
   await $.tool.call({ tool: PROGRESS, title: 'Ship the thing', phase: 'delegate', total: 3, done: 1 } as never)
 
   const hijack = await $.tool.call({ tool: PROGRESS, agentId: 'a1', title: 'Hijacked', total: 9, done: 9, finished: true } as never)
@@ -23,7 +24,8 @@ test('caller: a subagent cannot report the flow', async $ => {
   expect(await $.tool.call({ tool: PROGRESS, done: 2 } as never)).toMatchObject({ result: 'ok: Tasks 2/3' })
 })
 
-test('caller: a subagent cannot start a flow either', async $ => {
+test('caller: a subagent cannot start a flow either', async ($, on) => {
+  mock.clock(on, { now: 1_000_000 })
   const started = await $.tool.call({ tool: PROGRESS, agentId: 'a1', title: 'Hijacked', phase: 'delegate', total: 2 } as never)
   expect(started).toMatchObject({ result: 'ignored: only the main session reports the flow' })
   // The main session's first report starts at its own counts.

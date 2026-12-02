@@ -28,7 +28,7 @@ claude plugin validate plugins/savvy-progress
 claude plugin test plugins/savvy-progress
 ```
 
-Draw the pictures in `assets/` again (Node 22.18 or newer, nothing to install):
+Draw the crab pictures in `assets/` again, the SVGs (Node 22.18 or newer, nothing to install; the PNG screenshots are not made by it):
 
 ```bash
 node scripts/draw.mjs
@@ -98,7 +98,7 @@ export const pencil = raised(25, 1, [
 ])
 ```
 
-`raised(x, y, rows)` for the right claw, `left(x, y, rows)` for the left one, or a function that draws with `c.art` and `c.box` for anything else. A class makes a part move: `it` swings with the claw, and there are `blink`, `glow`, `hop`, `spin`, `wave`, `flick`, `swing`, `radar`, `sweep`, `steam`, `drip` and `flutter` (see `MOTION` in [`roles.ts`](plugins/savvy-progress/hooks/crabs/roles.ts)).
+`raised(x, y, rows)` for the right claw, `left(x, y, rows)` for the left one, or a function that draws with `c.art` and `c.box` for anything else. A class makes a part move: `it` swings with the claw, and there are `blink`, `glow`, `hop`, `spin`, `wave`, `flick`, `swing`, `radar`, `sweep`, `steam`, `drip`, `flutter`, and `tapa` and `tapb` (the same tap, half a beat apart) (see `MOTION` in [`roles.ts`](plugins/savvy-progress/hooks/crabs/roles.ts)).
 
 ## Add a hat
 
@@ -123,9 +123,9 @@ export const boater: Hat = c => {
 In [`crew.ts`](plugins/savvy-progress/hooks/crabs/crew.ts), under the name Claude Code starts it by (`plugin:agent` for one from a plugin):
 
 ```ts
-member('my-plugin:my-agent', '#2C87A5', '◎', 'officer', {
-  hat: hat.officerCap,
-  right: hand.flashlight,
+member('my-plugin:my-agent', '#866BD8', '§', 'scout', {
+  hat: hat.boater,
+  right: hand.pencil,
   left: hand.keyRing,
 }),
 ```

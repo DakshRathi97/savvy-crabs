@@ -12,7 +12,7 @@
       "name": "savvy-progress",
       "source": "./plugins/savvy-progress",
       "description": "Mod: a progress bar above the prompt and a live agents panel, with a crab for every kind of agent.",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "category": "mod"
     },
     {

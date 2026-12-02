@@ -437,45 +437,6 @@ export const rod: Prop = raised(24, 0, [
   '.o.S.z',
   '.o.SSz',
 ])
-export const torch: Prop = both(
-  c => c.art(24, 0, [
-    '..G..',
-    '.GaG.',
-    '.aRa.',
-    'GaRra',
-    '.rxr.',
-  ], { cls: 'flick' }),
-  raised(24, 5, [
-    '.oOq.',
-    '..oq.',
-    '..oq.',
-    '..oq.',
-    '..oq.',
-  ]),
-)
-export const club = raised(24, 0, [
-  '.OOo.',
-  'OOooq',
-  'OPooq',
-  'OooPq',
-  'Oooqq',
-  '.Ooq.',
-  '.Ooq.',
-  '..oq.',
-  '..oq.',
-  '..oq.',
-])
-export const boneChisel = raised(25, 1, [
-  'P.p',
-  'Ppi',
-  '.p.',
-  '.p.',
-  '.p.',
-  '.p.',
-  '.p.',
-  'Ppi',
-  'P.i',
-])
 export const globe = raised(23, 1, [
   '..BBb..',
   '.BEebb.',
@@ -1423,36 +1384,6 @@ export const webPage = left(0, 17, [
   'PzzzzPpi',
   'PzzzPPpi',
   'iiiiiiii',
-])
-export const tablet = left(0, 14, [
-  'SSssszz.',
-  'SssssszZ',
-  'SzKszKzZ',
-  'SssssszZ',
-  'SzzKszzZ',
-  'SssssszZ',
-  'SzKzzszZ',
-  '.zzzzzZ.',
-])
-export const stoneWheel: Prop = c => c.art(0, 14, [
-  '..SSss..',
-  '.Ssssssz',
-  'SsszzssZ',
-  'SszKKzsZ',
-  'SszKKzsZ',
-  'ssszzszZ',
-  '.sssszZ.',
-  '..zzZZ..',
-], { cls: 'spin' })
-export const pawPrint = left(0, 15, [
-  'PPPPPpi',
-  'PqPqPpi',
-  'PqPqPqi',
-  'PPPPPqi',
-  'PPqqPpi',
-  'PqqqqPi',
-  'PPqqPpi',
-  'iiiiiii',
 ])
 export const football = left(0, 16, [
   '..wwv..',

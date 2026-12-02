@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 const PLUGIN = 'savvy-progress'
 const PROGRESS = 'mcp__savvy-progress__progress'
@@ -18,6 +18,7 @@ const plan = {
 
 for (const surface of ['terminal', 'desktop'] as const) {
   test(`${surface}: the band shows what the flow reports`, async ($, on) => {
+    mock.clock(on, { now: 1_000_000 })
     // Reporting a plan opens the panel by itself, once per flow.
     const opened: string[] = []
     on('ui.open', (_$, e) => {
@@ -39,6 +40,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
   // The schema's enum and bounds are advice to the model: a call outside them must still draw.
   test(`${surface}: input outside the tool's schema cannot break the drawing`, async ($, on) => {
+    mock.clock(on, { now: 1_000_000 })
     on('ui.open', () => ({ value: { isPlaced: true } }))
     const tasks = [
       { title: 'Odd one', tier: '__proto__' },
@@ -60,6 +62,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
   // The stored title is clipped, so the incoming one is clipped before the two are compared.
   test(`${surface}: a title past the cap is still the same flow`, async ($, on) => {
+    mock.clock(on, { now: 1_000_000 })
     on('ui.open', () => ({ value: { isPlaced: true } }))
     const long = 'L'.repeat(500)
 

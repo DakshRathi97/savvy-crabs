@@ -186,6 +186,80 @@ test('band: follows any subagents when there is no list, by their own steps', as
   expect(await s.says()).toBe('Tasks 0/1 0%')
 })
 
+test('band: a subagent that fails or is stopped is not done', async ($, on) => {
+  const s = await session($, on)
+  const a = await s.spawn('Build the page')
+  await s.end(a, 'aborted')
+  expect(await s.says()).toBe('Tasks 0/1 · ✗1 0%')
+  await s.clock.advance(5000)
+  const b = await s.spawn('Two')
+  const c = await s.spawn('Three')
+  await s.end(b)
+  await s.end(c, 'error')
+  expect(await s.says()).toBe('Tasks 1/2 · ✗1 50%')
+})
+
+test('band: a savvy worker with nothing reported leaves no bar behind', async ($, on) => {
+  // The engine's side of the call: the worker runs and answers inside it.
+  let run = async (_description: string, _type: string): Promise<unknown> => undefined
+  on('tool.call', { tool: 'Agent' }, (async (_$: unknown, e: { description: string; subagent_type: string }) => {
+    await run(e.description, e.subagent_type)
+    return { result: 'ok' }
+  }) as never)
+  const s = await session($, on)
+  run = async (description, type) => s.end(await s.spawn(description, type))
+  await $.tool.call({ tool: 'Agent', subagent_type: 'savvy-flow:savvy-light', description: 'Fix the parser', prompt: 'Do it.' } as never)
+  expect(await s.says()).toBe('Done 100%')
+  await s.clock.advance(31_000)
+  expect(await s.bar()).toBe(null)
+})
+
+test('band: a restart ends the subagents that were at work; a compaction does not', async ($, on) => {
+  const s = await session($, on)
+  await s.spawn('Long job')
+  await s.clock.advance(5000)
+  await $.session.start({ source: 'compact', cwd: '/repo', surface: 'desktop', isInteractive: true } as never)
+  expect((await s.rows()).find(r => r.includes('Long job'))).toContain(' run"')
+  await $.session.start({ source: 'resume', cwd: '/repo', surface: 'desktop', isInteractive: true } as never)
+  expect(await s.says()).toBe('Tasks 0/1 · ✗1 0%')
+  await s.clock.advance(60_000)
+  const [row = ''] = (await s.rows()).filter(r => r.includes('Long job'))
+  expect(row).toContain('0:05')
+  expect(row).toContain('error')
+  expect(row).not.toContain(' run"')
+  // Over, the flow it followed leaves the band as any other.
+  expect(await s.bar()).toBe(null)
+})
+
+test('band: a reported flow is moved by its own tasks, not by helpers or earlier runs', async ($, on) => {
+  const s = await session($, on)
+  const old = await s.spawn('Earlier job')
+  await $.tool.call({ tool: STEP, agentId: old, total: 2, done: 1 } as never)
+  await s.clock.advance(1000)
+  await $.tool.call({ tool: PROGRESS, title: 'Quick fix', phase: 'delegate', total: 2 } as never)
+  // With no tasks named, only the runs since it began.
+  expect(await s.says()).toBe('Tasks 0/2 0%')
+  await $.tool.call({ tool: PROGRESS, title: 'Harbour cafe', phase: 'delegate', tasks: [{ title: 'Build the page', tier: 'light' }, { title: 'Draw the logo', tier: 'light' }] } as never)
+  await s.end(await s.spawn('Look around', 'Explore'))
+  expect(await s.says()).toBe('Tasks 0/2 0%')
+  const a = await s.spawn('Build the page', 'savvy-flow:savvy-light')
+  await $.tool.call({ tool: STEP, agentId: a, total: 4, done: 1 } as never)
+  expect(await s.says()).toBe('Tasks 0/2 11%')
+})
+
+test('band: a report takes over from a followed flow, and a stray one after the end changes nothing', async ($, on) => {
+  const s = await session($, on)
+  const a = await s.spawn('Look around')
+  await $.tool.call({ tool: PROGRESS, total: 3, done: 1, phase: 'delegate' } as never)
+  await s.end(a)
+  expect(await s.says()).toBe('Tasks 1/3 33%')
+  await $.tool.call({ tool: PROGRESS, finished: true } as never)
+  const stray = (await $.tool.call({ tool: PROGRESS, done: 2 } as never)) as { result?: unknown }
+  expect(String(stray.result)).toMatch(/^ignored/)
+  expect(await s.says()).toBe('Done 100%')
+  expect((await s.bar())?.texts).toContain('savvy-flow')
+})
+
 test("band: a list left over from an earlier turn gives way to this turn's agents", async ($, on) => {
   const s = await session($, on)
   await s.step([{ name: PLAN, input: { items: PLAN3 } }])
@@ -374,12 +448,52 @@ test('panel: one that waits undrawn is shown by the command, not closed', async 
   expect(s.closed).toEqual(['savvy-agents'])
 })
 
-test('panel: an agent woken again keeps its row', async ($, on) => {
+test('panel: an agent woken again keeps its row, as its next round', async ($, on) => {
   const s = await session($, on)
   const a = await s.spawn('Long job')
+  await $.tool.call({ tool: STEP, agentId: a, total: 3, done: 3 } as never)
+  await s.clock.advance(30_000)
   await s.end(a)
+  await s.clock.advance(60_000)
   await $.agent.spawn({ tool_use_id: 't9', prompt: 'More.', description: 'Long job', subagentType: 'general-purpose', provider: 'engine', parentModel: MODEL, background: true, fork: false, resume: { agentId: a } } as never)
+  await s.clock.advance(5000)
   const rows = (await s.rows()).filter(r => r.includes('Long job'))
   expect(rows).toHaveLength(1)
   expect(rows[0]).toContain(' run"')
+  // Its steps and clock start over.
+  expect(rows[0]).toContain('round 2')
+  expect(rows[0]).toContain('0:05')
+  expect(rows[0]).not.toContain('3/3')
+})
+
+test('panel: opens once for each savvy-flow job, not again for its workers or other agents', async ($, on) => {
+  const s = await session($, on)
+  await s.step([{ name: PLAN, input: { items: PLAN3 } }])
+  await s.spawn('One', 'savvy-flow:savvy-light')
+  await s.step([{ name: PLAN, input: { advance: true } }])
+  await s.spawn('Two', 'savvy-flow:savvy-light')
+  await s.spawn('Three')
+  expect(s.opened).toEqual(['savvy-agents'])
+  await $.tool.call({ tool: PROGRESS, title: 'Harbour cafe', phase: 'delegate', tasks: [{ title: 'Four', tier: 'light' }] } as never)
+  await s.spawn('Four', 'savvy-flow:savvy-light')
+  await s.spawn('Five')
+  expect(s.opened).toEqual(['savvy-agents', 'savvy-agents'])
+})
+
+test('panel: in the terminal, a failed row says so, and the compact line has the session too', async ($, on) => {
+  const s = await session($, on)
+  await s.step()
+  await s.end(await s.spawn('Build the page'), 'error')
+  const texts = async () => {
+    const ui = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', component: 'Pane', requestId: 'savvy-agents', props: pane })
+    const found = (await ui.findAll({ type: 'Text' })).map(t => t.text ?? '')
+    await ui.unmount()
+    return found
+  }
+  expect((await texts()).some(t => t.includes('· error'))).toBe(true)
+  const ui = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', component: 'Pane', requestId: 'savvy-agents', props: pane })
+  await ui.press({ key: 'compact' })
+  await ui.unmount()
+  const glyphs = (await texts()).filter(t => /^[●✓✗○◷] $/.test(t))
+  expect(glyphs).toEqual(['● ', '✗ '])
 })

@@ -1,6 +1,6 @@
 {
   "name": "savvy-progress",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "A progress bar above the prompt and a live agents panel (/agents-info): the main session and every subagent with what it is doing, steps done, model, tokens, context, cost and time, each drawn as a crab of its own. The crabs edition of johnnyvizz's savvy-progress.",
   "author": {
     "name": "DakshRathi97",
@@ -11,7 +11,7 @@
     "language": {
       "type": "string",
       "title": "Panel language",
-      "description": "auto follows Claude Code's language setting, then the system locale; en, ru or he (Hebrew, drawn right to left)",
+      "description": "auto follows Claude Code's language setting, then the system locale; en, ru or he (Hebrew, drawn right to left on desktop)",
       "default": "auto",
       "options": [
         "auto",
@@ -43,7 +43,7 @@
     "steps": {
       "type": "string",
       "title": "Steps for subagents",
-      "description": "all: asks every subagent to report its steps (a few small tool calls each); savvy: only savvy-flow workers",
+      "description": "all: asks subagents to report their steps (a few small tool calls each; not forks, resumed agents or a few with a fixed job); savvy: only savvy-flow workers",
       "default": "all",
       "options": [
         "all",

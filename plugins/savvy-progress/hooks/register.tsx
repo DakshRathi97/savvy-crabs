@@ -57,6 +57,7 @@ const MAX_AFTER = 20
 const MAX_TITLE = 120
 const ACCENT = '#8f8cf4'
 const DONE = '#5fbf8f'
+const FAILED = '#D0453F'
 
 type ProgressInput = {
   title?: string
@@ -110,8 +111,9 @@ const blank = (): Flow => ({
   tasks: [],
 })
 
+// A report never carries on a flow the band only followed.
 const isNewFlow = (prev: Flow | null, input: ProgressInput): boolean =>
-  !prev || prev.isFinished || (input.title !== undefined && clip(input.title.trim(), MAX_TITLE) !== prev.title)
+  !prev || prev.source !== undefined || prev.isFinished || (input.title !== undefined && clip(input.title.trim(), MAX_TITLE) !== prev.title)
 
 // Only a known tier is kept: the name is later a key into the tier tables.
 const tierName = (v: string): string => {
@@ -129,9 +131,9 @@ const cleanTasks = (tasks: ProgressInput['tasks']): PlannedTask[] | undefined =>
       after: (t.after ?? []).filter(n => Number.isInteger(n) && n > 0).slice(0, MAX_AFTER),
     }))
 
-const merge = (prev: Flow | null, input: ProgressInput): Flow => {
+const merge = (prev: Flow | null, input: ProgressInput, at: number): Flow => {
   // A new title means a new flow: never carry counters over from an earlier one.
-  const base = isNewFlow(prev, input) || !prev ? blank() : { ...blank(), ...prev }
+  const base: Flow = isNewFlow(prev, input) || !prev ? { ...blank(), since: at } : { ...blank(), ...prev }
   const tasks = cleanTasks(input.tasks) ?? base.tasks
   const total = Math.min(MAX_TASKS, Math.max(0, Math.round(input.total ?? (input.tasks ? tasks.length : base.total))))
   const done = Math.min(total || Infinity, Math.max(0, Math.round(input.done ?? base.done)))
@@ -147,13 +149,17 @@ const merge = (prev: Flow | null, input: ProgressInput): Flow => {
   }
 }
 
+// Over with nothing failed. Followed agents that ended without an answer are over, not done.
+const isDone = (f: Flow): boolean => f.isFinished && !f.failed
+const barColor = (f: Flow): string => (isDone(f) ? DONE : f.isFinished ? FAILED : ACCENT)
+
 const label = (f: Flow): string => {
   const s = tr()
-  if (f.isFinished) return s.done
+  if (isDone(f)) return s.done
   if (f.phase === 'plan') return s.plan
   if (f.phase === 'design') return s.design
   const count = f.total ? `${f.done}/${f.total}` : `${f.running} ${s.busy}`
-  return `${f.phase === 'review' ? s.review : s.tasks} ${count}`
+  return `${f.phase === 'review' ? s.review : s.tasks} ${count}${f.failed ? ` · ✗${f.failed}` : ''}`
 }
 
 // What the agents have done of tasks not counted yet: a running one by its own steps, one
@@ -162,7 +168,10 @@ const label = (f: Flow): string => {
 const UNCOUNTED = 0.9
 const underway = (f: Flow, list: readonly AgentRun[]): number => {
   if (f.source === 'tasks') return 0
-  const mine = list.filter(a => a.startedAt >= (f.since ?? 0))
+  // A reported flow that names its tasks is moved by those alone, not by helpers or
+  // runs left from before; one that names none, by the runs since it began.
+  const planned = new Set(f.source ? [] : (f.tasks ?? []).map(t => norm(t.title)))
+  const mine = list.filter(a => (planned.size ? planned.has(norm(a.description)) : a.startedAt >= (f.since ?? 0)))
   const running = mine.filter(a => a.status === 'running')
   const ended = new Set(mine.filter(a => a.status === 'done' && !running.some(b => norm(b.description) === norm(a.description))).map(a => norm(a.description)))
   const waiting = f.source ? 0 : Math.max(0, ended.size - f.done)
@@ -171,7 +180,7 @@ const underway = (f: Flow, list: readonly AgentRun[]): number => {
 }
 
 const ratio = (f: Flow, list: readonly AgentRun[] = []): number =>
-  f.isFinished ? 1 : f.total ? Math.min(1, (f.done + underway(f, list)) / f.total) : 0
+  isDone(f) ? 1 : f.total ? Math.min(1, (f.done + underway(f, list)) / f.total) : 0
 
 // Deterministic noise so the dither does not shimmer between redraws.
 const noise = (x: number, y: number): number => {
@@ -220,7 +229,7 @@ const rowSvg = (f: Flow, W: number, isWorking: boolean, list: readonly AgentRun[
   const title = fitText(f.title, 13, Math.max(60, W * 0.4))
   const BAR_X = Math.round(16 + textWidth(title, 13) + 12)
   const BAR_W = Math.max(60, W - BAR_X - 46 - CRAB_W)
-  const color = f.isFinished ? DONE : ACCENT
+  const color = barColor(f)
   const y0 = (H - BAR_H) / 2
   const fillW = Math.round(BAR_W * ratio(f, list))
   const runW = f.total ? Math.round((BAR_W * Math.min(f.total, f.done + f.running)) / f.total) : 0
@@ -607,9 +616,13 @@ async function togglePane($: EngineInterface): Promise<boolean> {
   return true
 }
 
+// The panel opens by itself once for each savvy-flow job, and once in all for any other
+// subagent: never again for one after it has opened for anything.
+const ANY_AGENT = 'any-agent'
+const SAVVY_FLOW = 'savvy-flow'
 async function autoOpen($: EngineInterface, key: string): Promise<void> {
   const p = await read($, panel)
-  if (p.autoOpenedFor === key) return
+  if (p.autoOpenedFor === key || (key === ANY_AGENT && p.autoOpenedFor !== '')) return
   await update($, panel, prev => ({ ...prev, autoOpenedFor: key }))
   void $.ui.open({ id: PANE, title: tr().pane })
 }
@@ -632,18 +645,20 @@ const flowOfTasks = (items: readonly TaskItem[], prev: Flow | null, at: number):
 const flowOfAgents = (list: readonly AgentRun[], since: number, at: number): Flow | null => {
   const mine = list.filter(a => a.startedAt >= since)
   const running = mine.filter(a => a.status === 'running')
+  const failed = mine.filter(a => a.status === 'failed').length
   const last = running[running.length - 1] ?? mine[mine.length - 1]
   if (!last) return null
   return {
     ...blank(),
     title: clip(last.description || last.type || tr().agentsTitle, MAX_TITLE),
     total: mine.length,
-    done: mine.length - running.length,
+    done: mine.length - running.length - failed,
     running: running.length,
     phase: 'delegate',
     isFinished: running.length === 0,
     source: 'agents',
     since,
+    ...(failed ? { failed } : {}),
     ...(running.length === 0 ? { endedAt: at } : {}),
   }
 }
@@ -734,14 +749,23 @@ export const register: Register = (on, options) => {
     const started = await next(e)
     lang = await detectLang($, options.language)
     isFollowing = options.band !== 'savvy'
-    // A turn cut off by a restart is over.
-    if ((await read($, main))?.status === 'running') await update($, main, (m): MainRun | null => (m ? { ...m, status: 'idle' } : m))
+    // A turn cut off by a restart is over, and so is any subagent it had at work. A
+    // compaction is no restart: the turn and its agents go on.
+    if ((e as { source?: string }).source !== 'compact') {
+      if ((await read($, main))?.status === 'running') await update($, main, (m): MainRun | null => (m ? { ...m, status: 'idle' } : m))
+      if ((await read($, agents)).some(a => a.status === 'running')) {
+        const at = await $.clock.now()
+        await update($, agents, list => list.map((a): AgentRun => (a.status === 'running' ? { ...a, status: 'failed', endedAt: at } : a)))
+        await follow($)
+      }
+    }
     await $.tool.register({
       name: 'progress',
       description:
         'Report /savvy-flow progress to the progress bar above the prompt and the agents panel. ' +
         'Call it after presenting the plan (title, total, tasks, phase "delegate"), each time a task is accepted (done), ' +
-        'when switching phase or re-planning (tasks), and once at the end with finished: true. Fields left out keep their previous value. ' +
+        'when switching phase or re-planning (tasks), and once at the end with finished: true. Fields left out keep their previous value; ' +
+        'after finished, only a call with a title starts a new flow. ' +
         'For the main session only: a call from a subagent is ignored (workers report with `step`).',
       inputSchema: {
         type: 'object',
@@ -825,6 +849,10 @@ export const register: Register = (on, options) => {
     if (e.agentId) return { result: 'ignored: only the main session reports the flow' }
     const input = e as unknown as ProgressInput
     const prev = await read($, flow)
+    // Once a reported flow is over, a call with no title is a stray: a new flow is named.
+    if (prev && !prev.source && prev.isFinished && input.title === undefined) {
+      return { result: 'ignored: the flow is finished; start a new one with a title' }
+    }
     if (isNewFlow(prev, input) && input.title !== undefined) {
       // A new flow starts with a clean list; agents still running stay.
       await update($, agents, list => list.filter(a => a.status === 'running'))
@@ -834,7 +862,8 @@ export const register: Register = (on, options) => {
         await update($, main, m => (m ? { ...m, turnAt: m.status === 'running' ? at : m.turnAt, busyMs: 0, tokens: 0, costUsd: 0, calls: 0 } : m))
       }
     }
-    const next = await update($, flow, p => merge(p, input))
+    const at = await $.clock.now()
+    const next = await update($, flow, p => merge(p, input, at))
     if (next && input.tasks?.length) await autoOpen($, next.title)
     return { result: `ok: ${label(next ?? blank())}` }
   })
@@ -857,20 +886,24 @@ export const register: Register = (on, options) => {
     return { result: matched ? 'ok' : `ignored: no panel row for agent ${agentId}` }
   })
 
-  // Safety net: worker launches move the faint layer even if the orchestrator forgets to report.
+  // A savvy worker's launch moves a reported flow on from its plan, and counts as running there.
+  // With nothing reported it makes no flow of its own: one nobody finishes would stay on the
+  // band, and the band follows the agents by itself.
   on('tool.call', { tool: 'Agent' }, async ($, e, next) => {
     const type = String(e.subagent_type ?? '')
     // `savvy-light`, or `savvy-flow:savvy-light` from the plugin.
     if (tierOf(type) === 'other') return next(e)
 
+    let isCounted = false
     await update($, flow, prev => {
-      const base = prev && !prev.isFinished ? { ...blank(), ...prev } : blank()
-      return { ...base, running: base.running + 1, phase: base.phase === 'plan' ? 'delegate' : base.phase }
+      if (!prev || prev.source || prev.isFinished) return prev
+      isCounted = true
+      return { ...prev, running: prev.running + 1, phase: prev.phase === 'plan' ? 'delegate' : prev.phase }
     })
     try {
       return await next(e)
     } finally {
-      await update($, flow, prev => (prev ? { ...prev, running: Math.max(0, prev.running - 1) } : prev))
+      if (isCounted) await update($, flow, prev => (prev && !prev.source ? { ...prev, running: Math.max(0, prev.running - 1) } : prev))
     }
   })
 
@@ -887,7 +920,13 @@ export const register: Register = (on, options) => {
     await update($, agents, list => {
       const round = 1 + list.filter(a => norm(a.description) === norm(e.description) && e.description).length
       const old = e.resume ? list.find(a => a.agentId === started.agentId) : undefined
-      if (old) return list.map((a): AgentRun => (a === old ? { ...a, status: 'running', endedAt: undefined } : a))
+      // Woken again, an agent keeps its row and its sums, as its next round: its steps
+      // and its clock start over.
+      if (old) {
+        return list.map((a): AgentRun =>
+          a === old ? { ...a, status: 'running', startedAt: at, endedAt: undefined, round: a.round + 1, stepDone: undefined, stepTotal: undefined, stepNote: undefined } : a,
+        )
+      }
       const run: AgentRun = {
         id: started.agentId ?? e.tool_use_id,
         agentId: started.agentId,
@@ -909,10 +948,11 @@ export const register: Register = (on, options) => {
     await update($, now, () => at)
     await follow($)
     if (isSavvy) {
+      // The job is the flow its orchestrator reports; a flow the band follows has a name that changes.
       const f = await read($, flow)
-      await autoOpen($, f && !f.isFinished ? f.title : 'savvy-flow')
+      await autoOpen($, f && !f.source && !f.isFinished ? f.title : SAVVY_FLOW)
     } else if (options.autoOpen === 'any') {
-      await autoOpen($, 'any-agent')
+      await autoOpen($, ANY_AGENT)
     }
     return started
   })
@@ -1196,7 +1236,7 @@ export const register: Register = (on, options) => {
           <Text color={a.status === 'failed' ? 'red' : a.status === 'done' ? 'green' : color}>{STATUS_GLYPH[a.status]}</Text>
         </Box>
       )
-      const meta = `${model}${a.round > 1 ? ` · ${s.round} ${a.round}` : ''}${a.tokens ? ` · ${fmtTokens(a.tokens)} ${s.tokensWord}` : ''}`
+      const meta = `${model}${a.round > 1 ? ` · ${s.round} ${a.round}` : ''}${a.status === 'failed' ? ` · ${s.failed}` : ''}${a.tokens ? ` · ${fmtTokens(a.tokens)} ${s.tokensWord}` : ''}`
       if (hasCrabs) {
         return (
           <Box key={a.id} flexDirection="row" gap={1} marginBottom={1}>
@@ -1251,7 +1291,7 @@ export const register: Register = (on, options) => {
         </Text>
         {p.isCompact ? (
           <Text wrap="truncate-end">
-            {[...running, ...finished].map(a => (
+            {[...(own ? [own] : []), ...running, ...finished].map(a => (
               <Text key={a.id} color={accentOf(a.type)}>
                 {STATUS_GLYPH[a.status]}{' '}
               </Text>
@@ -1349,10 +1389,10 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column">
         <Box flexDirection="row" gap={2}>
           <Box width={titleW} flexShrink={0}>
-            <Text color={f.isFinished ? DONE : ACCENT}>● </Text>
+            <Text color={barColor(f)}>● </Text>
             <Text wrap="truncate-end">{f.title}</Text>
           </Box>
-          <Text color={f.isFinished ? DONE : ACCENT}>{barText(f, width, list)}</Text>
+          <Text color={barColor(f)}>{barText(f, width, list)}</Text>
           <Text bold>{label(f)}</Text>
           <Text dimColor>{percent}</Text>
           <Text>

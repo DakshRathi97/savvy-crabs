@@ -72,13 +72,12 @@ const family = types => {
 const bare = type => type.replace(/^[^:]+:/, '')
 const named = types => types.map(type => ({ type, name: bare(type) }))
 const of = plugin => named(CREW.map(m => m.type).filter(t => t.startsWith(`${plugin}:`)))
-const builtIn = CREW.map(m => m.type).filter(t => !t.includes(':') && !/^(cavecrew|savvy)-/.test(t))
+const builtIn = CREW.map(m => m.type).filter(t => !t.includes(':') && !/^savvy-/.test(t))
 const tiers = ['fable', 'heavy', 'careful', 'medium', 'light']
 
 const FAMILIES = {
   'built-in': named(builtIn),
   'savvy-flow': tiers.map(t => ({ type: `savvy-${t}`, name: t })),
-  cavecrew: CREW.map(m => m.type).filter(t => t.startsWith('cavecrew')).map(type => ({ type, name: type })),
   'claude-security': of('claude-security'),
   'code-modernization': of('code-modernization'),
   'pr-review-toolkit': of('pr-review-toolkit'),
